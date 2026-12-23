@@ -8,9 +8,10 @@ from ml_lab.project_ui import STATE_KEYS, save_project
 from ml_lab.progress import complete
 
 
-def exported():
+def exported(backup):
     state = st.session_state
-    complete(state, "export")
+    if not backup:
+        complete(state, "export")
     if save_project("Exported project ZIP"):
         state.export_zip["snapshot"] = state.project["latest_snapshot"]
 
@@ -28,6 +29,11 @@ def export_page():
     st.caption(
         "To resume, open Project details → Load project and select the entire ZIP. Only completed work is included in the report. Draft settings are preserved for editing."
     )
+    archive_controls()
+
+
+def archive_controls(backup=False):
+    state = st.session_state
     st.warning(
         "This ZIP includes your data and any test labels. Keep it private. Download before leaving or refreshing the session."
     )
@@ -63,4 +69,5 @@ def export_page():
             "application/zip",
             disabled=stale,
             on_click=exported,
+            args=(backup,),
         )

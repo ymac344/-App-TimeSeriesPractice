@@ -193,4 +193,4 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
             st.caption('Importance uses the transformed columns so each lag is tested separately and observation IDs stay aligned.')
         result=permutation_importance(estimator,inputs,diagnostic[study['target']],n_repeats=3,random_state=study['seed'],scoring='neg_mean_absolute_error' if study['task']=='Regression' else 'balanced_accuracy')
         dataframe(pd.DataFrame({'Feature':features,'Mean score decrease':result.importances_mean,'SD':result.importances_std}).sort_values('Mean score decrease',ascending=False),hide_index=True,width='stretch')
-    if action_with_help('Continue to final test','Open model selection. Test scores stay hidden until you confirm and lock a model.',type='primary'):go_stage(4)
+    if action_with_help('Continue to final test','Open model selection. Test scores stay hidden until you confirm and lock a model.',type='primary',disabled='train' not in S.completed_steps):go_stage(4)

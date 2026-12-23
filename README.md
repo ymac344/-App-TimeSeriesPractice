@@ -65,7 +65,9 @@ Datasets are stored as Parquet; definitions and metadata use JSON; estimators us
 7. **Predict & monitor:** predict on new raw-input batches and inspect input drift and available outcome metrics.
 8. **Export:** generate and download a project ZIP. Download the activity log from **Recent activity** in the sidebar.
 
-Workflow navigation shows ✓ for completed steps and ↻ for a draft or a completed step that needs review after an upstream change. Undoing a draft restores prior checkmarks. Applying a change leaves affected steps marked until you complete them again. Dataset selection and split creation mark their respective steps; **Continue to pipeline** completes exploration; generating/applying a pipeline and successful model training complete those stages. Successful final evaluation and batch prediction mark the remaining stages. Export downloads the current project ZIP. Reopen a saved project to continue using its finalized model. Progress is stored with each workflow.
+The sidebar shows completed screens and the next available step. **Use dataset & configure evaluation** reveals Split & evaluation. **Create study** reveals Explore. Use **Continue to pipeline** to complete exploration, then apply or generate a pipeline to unlock training. Successful training, final evaluation and batch prediction unlock Final test, Predict & monitor and Export in turn. A loaded project opens at the first unfinished step. You can save a ZIP at any point in **Project details → Save a project ZIP**.
+
+Workflow navigation shows ✓ for completed steps and ↻ for a draft or a completed step that needs review after an upstream change. Undoing a draft restores prior checkmarks. Applying a change leaves affected steps marked until you complete them again. Progress is stored with each workflow.
 
 Selecting a changed dataset saves the prior workflow, clears the active study and its downstream objects, and restarts progress after Dataset selection. Resplitting also resets downstream progress. Changing missing-value rules preserves valid partition membership but invalidates exploration and subsequent progress. Pipeline edits invalidate subsequent completion without deleting earlier experiment records.
 
@@ -87,6 +89,8 @@ For example, with the simulated shipment data, enter `\frac{[weight_kg]}{[pallet
 **Apply pipeline** checks the settings and previews transformed training rows. Models learn missing-value replacements, encodings and scales separately in every training fold. Prediction files need only the selected raw predictors. The fitted pipeline recreates the custom features.
 
 ### Lagged features
+
+This section appears only for a **Sequential** row split. Sort the data chronologically before creating the study.
 
 Choose a date or numeric period under **Temporal feature** and select one or more identifiers under **Match observations by**. For example, select SKU and store if the same SKU appears at multiple stores. Leave the matching list empty only when there is one row per period. Each combination of time and IDs must be complete and unique after row exclusions. Duplicate combinations block application. The group ID from the split screen may serve as a matching key without becoming a predictor.
 

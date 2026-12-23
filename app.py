@@ -24,7 +24,7 @@ from ml_lab.training_ui import training_page
 from ml_lab.export_ui import export_page
 from ml_lab.monitoring import distribution_report, performance_comparison, show_monitoring
 from ml_lab.drafts import sync_controls, remember_controls, review_steps, clear_drafts
-from ml_lab.progress import WORKFLOW, STAGES, complete, invalidate_from, reset_dataset, inferred_progress
+from ml_lab.progress import WORKFLOW, STAGES, complete, invalidate_from, reset_dataset, inferred_progress, available_stages
 from ml_lab.project_ui import repository_page, save_project, activity_panel
 from ml_lab.missing import replace_markers, apply_study_markers
 from ml_lab.eda import (numeric_predictors, pair_scatter, rank_class_pairs,
@@ -54,7 +54,8 @@ if '_next_stage' in S:S['stage']=S.pop('_next_stage')
 else:S['stage']=S.get('stage',STAGES[0])
 if S['stage']=='Projects & repository':S['stage']=STAGES[0]
 if S['stage']=='8 · Export & load':S['stage']='8 · Export'
-if S.project is None:S['stage']=STAGES[0]
+available=available_stages(S)
+if S.stage not in available:S.stage=available[-1]
 
 sync_controls(S,S.stage,save_project)
 review=review_steps(S)
@@ -96,9 +97,10 @@ with st.sidebar:
     st.markdown('### ML Workflow Practice')
     st.caption('Your data · Your prediction problem')
     workflow_labels={label:label+(' ↻' if key in review else ' ✓' if key in S.completed_steps else '') for key,label in WORKFLOW}
-    stage=st.radio('Modeling workflow',STAGES if S.project else [STAGES[0]],format_func=workflow_labels.__getitem__,key='stage',help='Choose a stage to work on. ✓ means complete. ↻ means review after a change.')
+    stage=st.radio('Modeling workflow',available,format_func=workflow_labels.__getitem__,key='stage',help='Complete each step to reveal the next one. ✓ means complete. ↻ means review after a change.')
     if S.project:
-        if review:st.caption('↻ Needs review after changes')
+        if any(key in review for key,label in WORKFLOW if label in available):st.caption('↻ Needs review after changes')
+        if len(available)<len(STAGES):st.caption('Save a ZIP anytime in Project details.')
         if S.pending_edits:st.caption('Drafts autosave when you switch screens. Confirm changes on each screen to use them.')
         st.caption('Project: '+S.project['name'])
         if st.button('Save workflow now'):
@@ -429,7 +431,7 @@ def pipeline_page():
     st.caption('New pipelines leave predictor values unchanged. Add imputation or encoding explicitly if your estimator requires complete numeric inputs.')
     if mode=='Graph builder':
         graph_builder(study,save_project,validate_config)
-        if st.button('Continue to model training',type='primary'):go_stage(3)
+        if st.button('Continue to model training',type='primary',disabled='pipeline' not in S.completed_steps):go_stage(3)
         return
     if cfg.get('graph') is not None or 'feature_rules' in cfg:st.info('The current pipeline stays active until you apply Quick settings.')
     options=[c for c in study['data'] if c not in [study['target'],study['group']]]
@@ -481,7 +483,7 @@ def pipeline_page():
             high=[c for c in cfg['categorical'] if train[c].nunique()>25]
             if high:st.warning('High-cardinality columns (consider excluding identifiers): '+', '.join(high)+'. One-hot encoding groups infrequent levels with a 25-category cap.')
         except ValueError as e:st.error(str(e))
-    if st.button('Continue to model training',type='primary'):go_stage(3)
+    if st.button('Continue to model training',type='primary',disabled='pipeline' not in S.completed_steps):go_stage(3)
 
 
 def plot_diagnostics(model,frame,target,task):

@@ -7,6 +7,30 @@ WORKFLOW = [
 STAGES=[label for _,label in WORKFLOW]
 
 
+def available_stages(state):
+    """Show the confirmed prefix and the first step still to do."""
+    if not state.get('project'):
+        return STAGES[:1]
+    done = set(state.get('completed_steps', []))
+    for i, (key, _) in enumerate(WORKFLOW):
+        if key not in done:
+            return STAGES[:i+1]
+    return STAGES[:]
+
+
+def restore_progress(state):
+    """Respect explicit invalidations, even when older experiments still exist."""
+    if 'completed_steps' not in state:
+        state['completed_steps'] = inferred_progress(state)
+    complete(state, 'project')
+    # Earlier versions let users skip Explore or train with the default pipeline.
+    done = set(state['completed_steps'])
+    if state.get('study') and done.intersection({'pipeline','train','final','predict'}):
+        complete(state, 'explore')
+    if state.get('runs') and 'train' in done:
+        complete(state, 'pipeline')
+
+
 def complete(state,*steps):
     state['review_steps']=[k for k in state.get('review_steps',[]) if k not in steps]
     done=set(state.get('completed_steps',[]));done.update(steps)

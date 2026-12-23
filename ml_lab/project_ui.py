@@ -4,7 +4,7 @@ import os
 from ml_lab.portable import read_project, STATE_KEYS
 import streamlit as st
 from ml_lab import repository as repo
-from ml_lab.progress import complete
+from ml_lab.progress import available_stages, restore_progress
 
 
 
@@ -31,8 +31,8 @@ def activate_project(meta,state=None):
         if key != repo.SESSION_DIRECTORY and not key.startswith('_test_'):del S[key]
     S.project=meta
     for key,value in (state or {}).items():S[key]=value
-    complete(S,'project')
-    S['_next_stage']='1 · Dataset selection' if not S.get('study') else '3 · Explore'
+    restore_progress(S)
+    S['_next_stage']=available_stages(S)[-1]
     st.rerun()
 
 
@@ -61,8 +61,12 @@ def repository_page():
                 if save_project('Updated project details'):st.rerun()
             except (ValueError,OSError) as error:st.error(str(error))
         if st.button('Continue current project',type='primary'):
-            S['_next_stage']='3 · Explore' if S.get('study') else '1 · Dataset selection'
+            S['_next_stage']=available_stages(S)[-1]
             st.rerun()
+        from ml_lab.export_ui import archive_controls
+        with st.expander('Save a project ZIP'):
+            st.caption('Save your current progress and drafts. Load this ZIP to resume later.')
+            archive_controls(backup=True)
         st.caption('Download a project ZIP before resetting if you want to resume this work later.')
         if st.button('Reset and start a new project',help='Clear the active workspace and return to the start screen. Saved local projects stay on disk.'):
             reset_project()
@@ -162,5 +166,5 @@ def activity_panel():
                 message=escape(entry['message'])
                 items.append(f'<div style="margin:0 0 7px;line-height:1.3;font-size:12px;overflow-wrap:anywhere"><span style="font-size:10px;opacity:0.65">{timestamp}</span><br>{message}</div>')
             st.markdown('<div aria-label="Recent project activity">'+''.join(items)+'</div>',unsafe_allow_html=True)
-        st.caption('Latest 15 actions · full history saved as activity.log in the project folder.')
+        st.caption('Latest 15 actions')
     except (OSError,ValueError) as error:st.warning('Could not read the activity log: '+str(error))

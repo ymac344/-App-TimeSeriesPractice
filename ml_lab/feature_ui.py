@@ -195,8 +195,6 @@ def lag_editor(study, cfg, saved, kinds, locked):
     st.caption("Each time and ID combination must be unique. A lag of 1 looks for the same IDs in the preceding distinct period. A missing match leaves a gap, including the first period.")
     if not (set(kinds) - set(match) - {time}):
         st.info("Leave at least one column available as a lag source.")
-    if study.get("split_strategy") != "Sequential":
-        st.info("For forecasting, sort the source file by time and choose Sequential under Split & evaluation. Sorting for lags does not change the existing split.")
     def require_input(name):
         if name not in cfg["feature_rules"]:
             kind = kinds.get(name, "Categorical")
@@ -305,8 +303,12 @@ def feature_editor(study, save_project, go_stage):
             cfg["numeric" if kind == "Numeric" else "categorical"].append(name)
             cfg["feature_rules"][name] = spec
 
-    lag_scores = lag_editor(study, cfg, saved, feature_kinds, locked)
-    lag_placeholder = st.empty()
+    lag_scores = {}
+    if study.get("split_strategy") == "Sequential":
+        lag_scores = lag_editor(study, cfg, saved, feature_kinds, locked)
+        lag_placeholder = st.empty()
+    elif not locked and any("lag" in rule for rule in saved.values()):
+        st.warning("This older pipeline uses lags with a random split. Applying these settings will remove the lags. Existing experiments keep their original settings.")
 
     st.subheader("Custom features")
     st.caption("Use numeric inputs after filling gaps and before scaling. Each formula adds a column and can reference earlier formulas. Row exclusions are checked before filling gaps.")
@@ -404,5 +406,5 @@ def feature_editor(study, save_project, go_stage):
             st.warning("Some models require complete inputs. Missing values remain in " + ", ".join(state.cfg_unfilled))
         st.caption("Transformed training rows · first 12")
         dataframe(state.cfg_feature_preview, hide_index=True, width="stretch")
-    if st.button("Continue to model training", disabled=changed and not locked):
+    if st.button("Continue to model training", disabled="pipeline" not in state.completed_steps or (changed and not locked)):
         go_stage(3)

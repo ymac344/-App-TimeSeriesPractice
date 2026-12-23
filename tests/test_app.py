@@ -29,6 +29,7 @@ def test_full_regression_workflow_and_lock():
     click(at,'Train selected models')
     assert len(at.session_state['runs'])==2
     assert at.session_state['final'] is None
+    assert len(at.sidebar.radio[0].options)==7
     stage(at,2)
     use_quick(at)
     next(m for m in at.multiselect if m.label=='Pairwise products (max 6)').set_value([('feature_1','feature_2')])
@@ -48,6 +49,7 @@ def test_full_regression_workflow_and_lock():
     at.checkbox(key='test_confirm').check().run()
     click(at,'Lock model & evaluate final test')
     assert at.session_state['final'] is not None
+    assert len(at.sidebar.radio[0].options)==8
     comparison=at.dataframe[0].value.set_index('Metric')
     run=at.session_state['runs'][2]
     assert comparison.loc['MAE','Training']==run['train_metrics']['MAE']
@@ -78,7 +80,7 @@ def test_classification_smoke():
     from ml_lab.sample import sample_data
     at=uploaded_app(sample_data(task='Classification'))
     next(s for s in at.selectbox if s.label=='Prediction task').set_value('Classification')
-    click(at,'Create study');stage(at,2);use_quick(at);click(at,'Apply pipeline');stage(at,3)
+    click(at,'Create study');click(at,'Continue to pipeline');use_quick(at);click(at,'Apply pipeline');stage(at,3)
     select_models(at,['Linear / logistic'])
     click(at,'Train selected models')
     scores=at.session_state['runs'][0]['val_metrics']
@@ -102,7 +104,9 @@ with patch.object(st, 'file_uploader', side_effect=uploader):
     at=AppTest.from_string(script,default_timeout=120)
     at.session_state['_test_upload_bytes']=frame.to_csv(index=False).encode()
     at.run()
+    assert at.sidebar.radio[0].options==['Project details']
     start_project(at)
+    assert at.sidebar.radio[0].options==['Project details ✓','1 · Dataset selection']
     click(at,'Use dataset & configure evaluation')
     return at
 
@@ -115,7 +119,7 @@ def test_upload_drives_schema_and_new_study_resets_state():
     assert next(s for s in at.selectbox if s.label=='Target column').value=='strength'
     click(at,'Create study')
     assert set(at.session_state['config']['numeric'])=={'observed_temperature','sensor_id'}
-    stage(at,2);use_quick(at);click(at,'Apply pipeline');stage(at,3)
+    click(at,'Continue to pipeline');use_quick(at);click(at,'Apply pipeline');stage(at,3)
     select_models(at,['Linear / logistic'])
     click(at,'Train selected models')
     assert len(at.session_state['runs'])==1
@@ -129,7 +133,7 @@ def test_upload_drives_schema_and_new_study_resets_state():
     click(at,'Create study')
     assert at.session_state['study']['target']=='quality'
     assert at.session_state['runs']==[]
-    stage(at,2);use_quick(at);click(at,'Apply pipeline');stage(at,3)
+    click(at,'Continue to pipeline');use_quick(at);click(at,'Apply pipeline');stage(at,3)
     select_models(at,['Linear / logistic'])
     click(at,'Train selected models')
     assert 'Balanced accuracy' in at.session_state['runs'][0]['val_metrics']
@@ -188,7 +192,7 @@ def test_custom_missing_markers_apply_clear_runs_and_remove_rules():
     frame.loc[:20,'feature_1']=-999
     frame.loc[:20,'category']='unknown'
     at=uploaded_app(frame)
-    click(at,'Create study');stage(at,2);use_quick(at);click(at,'Apply pipeline');stage(at,3)
+    click(at,'Create study');click(at,'Continue to pipeline');use_quick(at);click(at,'Apply pipeline');stage(at,3)
     select_models(at,['Baseline'])
     click(at,'Train selected models')
     assert at.session_state['runs']
@@ -235,7 +239,7 @@ def test_graph_authoring_generate_and_repository_resume():
     frame=load_iris(as_frame=True).frame
     at=uploaded_app(frame)
     next(s for s in at.selectbox if s.label=='Prediction task').set_value('Classification')
-    click(at,'Create study');stage(at,2)
+    click(at,'Create study');click(at,'Continue to pipeline')
     assert next(r for r in at.radio if r.label=='Pipeline builder').value=='By feature'
     next(r for r in at.radio if r.label=='Pipeline builder').set_value('Graph builder').run()
     click(at,'Generate scikit-learn pipeline')
@@ -279,7 +283,7 @@ def test_training_cards_random_search_and_sequential_cv():
     next(s for s in at.selectbox if s.label=='Cross-validation folds').set_value(3)
     click(at,'Create study')
     assert not len(at.session_state['study']['val'])
-    stage(at,3);select_models(at,['Linear / logistic'])
+    click(at,'Continue to pipeline');click(at,'Apply pipeline');stage(at,3);select_models(at,['Linear / logistic'])
     fields=[t for t in at.text_input if t.label.startswith('Candidate values for ') and t.label.endswith(' · Linear / logistic')]
     assert len(fields)==4
     assert next(t for t in fields if t.label.startswith('Candidate values for alpha')).value=='[1.0]'
@@ -328,13 +332,13 @@ def test_progress_checks_and_changed_dataset_reset():
     assert at.session_state['study'] is None
     assert at.session_state['runs']==[] and at.session_state['config'] is None
     assert at.session_state['completed_steps']==['project','dataset']
-    assert '5 · Train & compare ✓' not in at.sidebar.radio[0].options
+    assert len(at.sidebar.radio[0].options)==3
 
 
 def test_graph_duplicate_rename_and_cascade_delete():
     from ml_lab.sample import sample_data
     at=uploaded_app(sample_data(120).drop(columns='category'))
-    click(at,'Create study');stage(at,2)
+    click(at,'Create study');click(at,'Continue to pipeline')
     next(r for r in at.radio if r.label=='Pipeline builder').set_value('Graph builder').run()
     def action(node,name):
         next(s for s in at.selectbox if s.label=='Select a node').set_value(node).run()
@@ -383,7 +387,7 @@ def test_project_details_persist_and_reset():
 def test_fully_connected_network_controls_reach_training():
     from ml_lab.sample import sample_data
     at=uploaded_app(sample_data(90).drop(columns='category'))
-    click(at,'Create study');stage(at,3)
+    click(at,'Create study');click(at,'Continue to pipeline');click(at,'Apply pipeline');stage(at,3)
     select_models(at,['Neural network (MLP)'])
     next(n for n in at.number_input if n.label=='Number of hidden layers').set_value(2).run()
     next(n for n in at.number_input if n.label=='Units in hidden layer 1').set_value(8)
@@ -504,6 +508,7 @@ def test_lag_only_model_and_sidebar_log():
     raw = pd.DataFrame({"period": range(100), "price": np.arange(100) * 2, "sales": range(100)})
     at = uploaded_app(raw)
     assert [b.label for b in at.sidebar.get("download_button")].count("Download activity log") == 1
+    at.radio(key="split_strategy").set_value("Sequential").run()
     click(at, "Create study")
     click(at, "Continue to pipeline")
     at.checkbox(key="cfg_feature_0_include").uncheck()
@@ -550,6 +555,7 @@ def test_lag_matching_editor_checks_sku_and_store():
                           for sku in ("X","Y") for store in (1,2)],
                          columns=["week","sku","store","price","sales"])
     at = uploaded_app(frame)
+    at.radio(key="split_strategy").set_value("Sequential").run()
     click(at,"Create study")
     click(at,"Continue to pipeline")
     at.selectbox(key="cfg_lag_time").set_value("week").run()
@@ -599,7 +605,9 @@ def test_sidebar_saves_pipeline_draft_and_tracks_review_until_retrained():
     click(at,'Apply pipeline')
     assert '4 · Build pipeline ✓' in at.sidebar.radio[0].options
     assert '5 · Train & compare ↻' in at.sidebar.radio[0].options
+    assert len(at.sidebar.radio[0].options)==6
     stage(at,3)
+    assert next(b for b in at.button if b.label=='Continue to final test').disabled
     click(at,'Train selected models')
     assert '5 · Train & compare ✓' in at.sidebar.radio[0].options
 
@@ -613,7 +621,7 @@ def test_sidebar_preserves_split_and_quick_choices_across_reopen():
     at.sidebar.radio[0].set_value(STAGES[2]).run()
     assert at.checkbox(key='split_dedup').value
     click(at,'Create study')
-    stage(at,2)
+    click(at,'Continue to pipeline')
     use_quick(at)
     at.checkbox(key='cfg_quick_indicator').check().run()
     stage(at,1)
@@ -623,7 +631,7 @@ def test_sidebar_preserves_split_and_quick_choices_across_reopen():
     assert resumed.checkbox(key='cfg_quick_indicator').value
     resumed.sidebar.radio[0].set_value(STAGES[2]).run()
     click(resumed,'Create study')
-    stage(resumed,2)
+    click(resumed,'Continue to pipeline')
     assert resumed.radio(key='cfg_builder_mode').value=='By feature'
 
 
@@ -634,6 +642,8 @@ def test_baseline_checklist_and_saved_selection():
         at=uploaded_app(sample_data(120, task=task).drop(columns='category'))
         at.selectbox(key='split_task').set_value(task)
         click(at,'Create study')
+        click(at,'Continue to pipeline')
+        click(at,'Apply pipeline')
         stage(at,3)
         assert all(at.checkbox(key='run_benchmark_'+option).value for option in options)
         assert not any(s.label.endswith(' · Baseline') for s in at.selectbox)
@@ -648,3 +658,77 @@ def test_baseline_checklist_and_saved_selection():
         assert at.session_state['runs'][0]['tuning_grid']=={'strategy':options}
         assert any('Benchmark' in table.value.columns and len(table.value)==len(options)
                    for table in at.dataframe)
+
+
+def test_zip_backup_resumes_at_first_incomplete_screen():
+    from ml_lab.progress import STAGES
+    from ml_lab.sample import sample_data
+    at=uploaded_app(sample_data(80))
+    assert len(at.sidebar.radio[0].options)==3
+    at.session_state['_next_stage']=STAGES[6]
+    at.run()
+    assert at.sidebar.radio[0].value==STAGES[2]
+    at.sidebar.radio[0].set_value(STAGES[0]).run()
+    click(at,'Generate project ZIP')
+    assert 'export' not in at.session_state['completed_steps']
+    script=f"""
+import io,runpy
+from unittest.mock import patch
+import streamlit as st
+def upload(label,**kwargs):
+    if label=='Project ZIP':
+        return io.BytesIO(st.session_state['_test_zip'])
+with patch.object(st,'file_uploader',side_effect=upload):
+    runpy.run_path({str(APP)!r},run_name='__main__')
+"""
+    resumed=AppTest.from_string(script,default_timeout=120)
+    resumed.session_state['_test_zip']=at.session_state['export_zip']['data']
+    resumed.run()
+    resumed.radio(key='project_action').set_value('Load project').run()
+    click(resumed,'Load project')
+    assert resumed.sidebar.radio[0].value==STAGES[2]
+    assert resumed.sidebar.radio[0].options==at.sidebar.radio[0].options
+    click(resumed,'Create study')
+    assert len(resumed.sidebar.radio[0].options)==4
+    click(resumed,'Continue to pipeline')
+    assert len(resumed.sidebar.radio[0].options)==5
+    assert next(b for b in resumed.button if b.label=='Continue to model training').disabled
+    click(resumed,'Apply pipeline')
+    assert len(resumed.sidebar.radio[0].options)==6
+
+
+def test_random_split_hides_lag_controls_and_custom_features_remain():
+    from ml_lab.sample import sample_data
+    at=uploaded_app(sample_data(100))
+    click(at,'Create study')
+    click(at,'Continue to pipeline')
+    assert not any(h.value=='Lagged features' for h in at.subheader)
+    assert not any(s.label=='Temporal feature' for s in at.selectbox)
+    assert any(h.value=='Custom features' for h in at.subheader)
+    click(at,'Apply pipeline')
+    assert all('lag' not in rule for rule in at.session_state['config']['feature_rules'].values())
+
+
+def test_older_random_split_with_lags_keeps_applied_pipeline_until_confirmed():
+    import pandas as pd
+    from ml_lab.engine import default_config,split_study
+    from ml_lab.repository import create_project,save_snapshot
+    frame=pd.DataFrame({'period':range(100),'price':range(100),'sales':range(100)})
+    study=split_study(frame,'sales','Regression')
+    cfg=default_config(study)
+    rules={key:dict(missing='Keep missing',steps=[]) for key in ('period','price')}
+    rules['price']['lag']=dict(name='price_lag_1',time='period',match=[],periods=1,
+                               kind='Numeric',steps=[],missing='Zero')
+    cfg.update(graph=None,feature_rules=rules,formulas=[])
+    project=create_project('Earlier project')
+    save_snapshot(project['id'],dict(study=study,config=cfg,selected_data=frame,
+                  completed_steps=['project','dataset','split','explore','pipeline']))
+    at=AppTest.from_file(str(APP),default_timeout=120).run()
+    click(at,'Open selected project')
+    stage(at,2)
+    assert not any(h.value=='Lagged features' for h in at.subheader)
+    assert any('will remove the lags' in w.value for w in at.warning)
+    assert at.session_state['config']==cfg
+    assert any(c.value=='Latest 15 actions' for c in at.sidebar.caption)
+    click(at,'Apply pipeline')
+    assert 'lag' not in at.session_state['config']['feature_rules']['price']
