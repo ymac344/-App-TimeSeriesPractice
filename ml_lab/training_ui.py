@@ -47,12 +47,21 @@ def action_with_help(label, explanation, *, download=None, **kwargs):
     return clicked
 
 
-def training_page(study,save_project,go_stage,plot_diagnostics):
+def comparison_scores(runs):
+    scores = score_table(runs)
+    scores.insert(2, 'Experiment', [run['label'] for run in runs])
+    metric = runs[0]['cv_metric']
+    if all(len(run['cv_scores']) == 1 for run in runs):
+        return scores.drop(columns=['Selection mean', 'Selection SD'])
+    return scores.rename(columns={'Selection mean': f'CV mean {metric}', 'Selection SD': f'CV SD {metric}'})
+
+
+def training_page(study,save_project,go_stage):
     S=st.session_state;locked=S.final is not None
     for key,value in S.get('training_controls',{}).items():
         if key not in S:S[key]=value
     mode=study.get('evaluation','Validation set')
-    st.header('Train, tune & compare models')
+    st.header('5 · Train & compare')
     st.info(f"Evaluation: {mode} · {study.get('split_strategy','Random')} split · Final test remains sealed until you commit a model.")
     metric='MAE (lower is better)' if study['task']=='Regression' else 'Balanced accuracy (higher is better)'
     st.caption('Search objective: '+metric+'. Only the parameter values you select are searched; other parameters keep the displayed fixed defaults. All learned preprocessing steps are refitted inside each evaluation split.')
@@ -136,20 +145,33 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
                     with st.spinner(name+' · '+method):run=train_search(study,S.config,name,grid,method,iterations,sampling,fixed)
                     run.update(id=f'R{len(S.runs)+1:02d}',label=label,note=note)
                     S.pending_edits.pop('train',None)
-                    invalidate_from(S,'final')
+                    invalidate_from(S,'inspect')
                     S.runs.append(run);complete(S,'pipeline','train');save_project('Trained '+name+' with '+method)
                 except Exception as error:st.error(name+': '+str(error))
                 bar.progress((i+1)/len(plans),text=f'Completed {i+1}/{len(plans)} model searches')
     if not S.runs:return
-    scores=score_table(S.runs)
+    scores=comparison_scores(S.runs)
     st.subheader('Experiment leaderboard')
     st.caption('Selection scores use only the configured validation partition or cross-validation folds. The final test is not used to rank candidates. Training scores are in-sample.')
     dataframe(scores,hide_index=True,width='stretch')
     action_with_help('Download experiment scores','Save the leaderboard as a CSV file.',download=scores.to_csv(index=False).encode(),file_name='experiment_scores.csv',mime='text/csv')
+    if action_with_help('Continue to model inspection','Explore a fitted model and its errors before choosing a model for the final test.',type='primary',disabled='train' not in S.completed_steps):go_stage(4)
+
+
+def inspection_page(study,go_stage,plot_diagnostics):
+    from ml_lab.inspection import explain_model
+    S=st.session_state
+    st.header('6 · Model inspection')
+    if not S.runs:
+        st.info('Train at least one model first.')
+        return
+    mode=study.get('evaluation','Validation set')
     lookup={run['id']:run for run in S.runs}
-    choice=st.selectbox('Inspect experiment',list(lookup),format_func=lambda key:key+' · '+lookup[key]['name']+' · '+lookup[key]['label'],key='compare_run',help='Choose a fitted candidate to review its settings, scores and diagnostics.')
+    initial=next((i for i,run in enumerate(S.runs) if run['name']!='Baseline'),0)
+    choice=st.selectbox('Inspect experiment',list(lookup),index=initial,format_func=lambda key:key+' · '+lookup[key]['name']+' · '+lookup[key]['label'],key='compare_run',help='Choose a fitted candidate to review its settings, scores and diagnostics.')
     run=lookup[choice]
     S['_plot_run']=choice
+    dataframe(comparison_scores([run]),hide_index=True,width='stretch')
     with st.expander('Selected parameters, pipeline and fit warnings'):
         st.write(run['note'] or 'No hypothesis recorded.')
         st.json({'selected_parameters':run['params'],'pipeline':run['config']})
@@ -180,8 +202,9 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
     diagnostic=study['data'].iloc[study['val'] if validation else study['train']]
     st.subheader('Validation diagnostics' if validation else 'Training diagnostics (in-sample)')
     if not validation:st.caption('Use the cross-validation scores above for model comparison. These plots describe the final candidate fitted on all development rows, not held-out predictions.')
-    plot_diagnostics(run['pipeline'],diagnostic,study['target'],study['task'])
-    if action_with_help('Compute '+('validation' if validation else 'training')+' permutation importance','Shuffle each feature in turn. Larger score drops suggest the model relies more on that feature.',disabled=locked):
+    plot_diagnostics(run['pipeline'],diagnostic,study['target'],study['task'],extended=True)
+    explain_model(run,study,diagnostic)
+    if action_with_help('Compute '+('validation' if validation else 'training')+' permutation importance','Shuffle each feature in turn. Larger score drops suggest the model relies more on that feature.'):
         features=run['config']['numeric']+run['config']['categorical']
         estimator = run['pipeline']
         inputs = diagnostic[features]
@@ -193,4 +216,8 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
             st.caption('Importance uses the transformed columns so each lag is tested separately and observation IDs stay aligned.')
         result=permutation_importance(estimator,inputs,diagnostic[study['target']],n_repeats=3,random_state=study['seed'],scoring='neg_mean_absolute_error' if study['task']=='Regression' else 'balanced_accuracy')
         dataframe(pd.DataFrame({'Feature':features,'Mean score decrease':result.importances_mean,'SD':result.importances_std}).sort_values('Mean score decrease',ascending=False),hide_index=True,width='stretch')
-    if action_with_help('Continue to final test','Open model selection. Test scores stay hidden until you confirm and lock a model.',type='primary',disabled='train' not in S.completed_steps):go_stage(4)
+    if 'inspect' not in S.completed_steps:
+        complete(S,'inspect')
+        S['_draft_dirty']=True
+        S['_resave_needed']=True
+    if action_with_help('Continue to final test','Open model selection. Test scores stay hidden until you confirm and lock a model.',type='primary',disabled='train' not in S.completed_steps):go_stage(5)

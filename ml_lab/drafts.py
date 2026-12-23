@@ -11,7 +11,8 @@ PREFIXES = {
                  'cfg_numeric', 'cfg_categorical', 'graph_selected_node', 'graph_action_',
                  'graph_transform_', 'graph_param_', 'graph_copies_', 'graph_merge_', 'graph_rename_'),
     'train': ('run_include_', 'run_benchmark_', 'run_tune_', 'run_values_', 'run_search_', 'run_iterations_',
-              'run_sampling_', 'run_nn_', 'run_label', 'run_note', 'compare_run'),
+              'run_sampling_', 'run_nn_', 'run_label', 'run_note', 'compare_run'),  # Also accept legacy training drafts.
+    'inspect': ('compare_run', 'compare_class_', 'compare_feature_'),
     'final': ('test_choice', 'test_reason'),
     'predict': ('pred_one_', 'pred_drift_feature', 'pred_compare_metric'),
 }

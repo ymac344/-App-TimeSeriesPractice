@@ -22,7 +22,7 @@ def archive_bytes(project, work, activity, plots):
 
 def export_page():
     state = st.session_state
-    st.header("8 · Export your work")
+    st.header("9 · Export your work")
     if not state.get("project"):
         st.info("Create or load a project first.")
         return

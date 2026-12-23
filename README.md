@@ -59,11 +59,12 @@ Datasets are stored as Parquet; definitions and metadata use JSON; estimators us
 3. **Explore:** summary statistics, single-variable distributions, target-colored pairs, class-separation suggestions, and PCA/t-SNE/UMAP embeddings. All views use training rows only.
 4. **Build pipeline:** open **By feature** to set a type, missing-value rule and processing steps for each predictor. Apply the pipeline before training.
 5. **Train & compare:** Baseline lists all benchmarks for the task, checked by default. Inspect Baseline to compare their scores. Its best result enters the leaderboard. Other models have their own tuning and search controls. Compare the resulting selection scores and best settings.
-6. **Final test:** commit one model, refit it on all development rows, and evaluate once on the reserved test. This freezes the study. Compare the original training and validation scores (or the cross-validation mean) with the refitted model and a reference baseline on the test set.
-7. **Predict:** enter a single observation, load a raw row for editing, or upload a batch for CSV predictions.
-8. **Export:** generate and download a project ZIP. The ZIP includes the complete activity log.
+6. **Model inspection** lets you select a trained experiment, examine its errors, rank features by estimated mean absolute SHAP value and plot partial dependence. Validation studies use validation rows. For cross-validation, the fold scores measure held-out performance and the plots describe the candidate fitted on all development rows.
+7. **Final test:** commit one model, refit it on all development rows, and evaluate once on the reserved test. This freezes the study. Compare the original training and validation scores (or the cross-validation mean) with the refitted model and a reference baseline on the test set.
+8. **Predict:** enter a single observation, load a raw row for editing, or upload a batch for CSV predictions.
+9. **Export:** generate and download a project ZIP. The ZIP includes the complete activity log.
 
-The sidebar shows completed screens and the next available step. **Use dataset & configure evaluation** reveals Split & evaluation. **Create study** reveals Explore. Use **Continue to pipeline** to complete exploration, then apply or generate a pipeline to unlock training. Successful training, final evaluation and a single or batch prediction unlock Final test, Predict and Export in turn. A loaded project opens at the first unfinished step. You can save a ZIP at any point in the sidebar using **Download project ZIP** below **Save workflow now**.
+The sidebar shows completed screens and the next available step. **Use dataset & configure evaluation** reveals Split & evaluation. **Create study** reveals Explore. Use **Continue to pipeline** to complete exploration, then apply or generate a pipeline to unlock training. Training unlocks Model inspection. Reviewing a model unlocks Final test. Final evaluation unlocks Predict, and a single or batch prediction unlocks Export. A loaded project opens at the first unfinished step. You can save a ZIP at any point in the sidebar using **Download project ZIP** below **Save workflow now**.
 
 Workflow navigation shows ✓ for completed steps and ↻ for a draft or a completed step that needs review after an upstream change. Undoing a draft restores prior checkmarks. Applying a change leaves affected steps marked until you complete them again. Progress is stored with each workflow.
 
@@ -135,6 +136,17 @@ Random searches are reproducible using the study seed. With no parameters select
 
 The objective is MAE for regression (lower is better) and balanced accuracy for classification (higher is better). Results include all candidate scores, the selected values, and fold variability where applicable. Training diagnostics are explicitly labeled in-sample in CV mode. Hyperparameter searches never access the final test. Classification uses the estimator's standard prediction rule; no threshold tuning is performed.
 
+## Inspecting a model
+
+Select an experiment in **6 · Model inspection**. The screen uses the pipeline and fitted model from that run, even if you have changed your pipeline since training. The final test stays sealed.
+
+- For regression, compare predictions with actual outcomes. A positive residual means the model underpredicted. Use the residual histogram to spot large errors and the scatter plots to look for patterns.
+- For classification, inspect the confusion matrix. Binary tasks also show ROC and precision–recall curves. Choose a class for the feature explanations. These explain predicted probability when available and the decision score otherwise.
+- **Compute SHAP importance** ranks features by their average absolute contribution. Permutation SHAP samples up to 24 observations and uses up to 12 training rows as a reference. The bars show magnitude. A high rank alone cannot tell you whether a feature raises or lowers a prediction.
+- **Feature to vary** plots partial dependence over up to 200 rows. The model predicts each row at the same chosen feature value, then the plot shows the average. Correlated features can create unrealistic combinations. Interpret these patterns as model behavior, without assuming causation.
+
+Lagged models use prepared inputs for both explanations to preserve time and ID matches. Baselines ignore the input fields, so the screen shows benchmark scores and diagnostics and skips feature explanations.
+
 ## Teaching datasets
 
 - `data/regression_shipments.csv`: required shipping-cost regression dataset (900 rows).
@@ -205,7 +217,7 @@ Implementation references: [scikit-learn common pitfalls](https://scikit-learn.o
 
 ### Predict one observation or a batch
 
-In **7 · Predict**, use **Single observation** to enter the raw model inputs or expand **Browse raw observations**. Choose the original row number, starting at 1 after the header, and select **Load observation**. Edit any field and click **Predict observation**. The target is excluded. The model handles derived features, imputation, encoding and scaling. Classification shows probabilities when supported.
+In **8 · Predict**, use **Single observation** to enter the raw model inputs or expand **Browse raw observations**. Choose the original row number, starting at 1 after the header, and select **Load observation**. Edit any field and click **Predict observation**. The target is excluded. The model handles derived features, imputation, encoding and scaling. Classification shows probabilities when supported.
 
 Numeric and date histograms compare the current value with eligible training rows. The orange line marks the value, clipped to the nearest edge for outliers. The percentage counts valid training values at or below the input. Category and binary charts highlight the selected category and show its share of training rows. Changing the inputs hides a previous prediction until those values are scored.
 

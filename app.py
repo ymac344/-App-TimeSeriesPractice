@@ -20,7 +20,7 @@ from ml_lab.features import FeatureBuilder
 from ml_lab.artifacts import manifest, predict_batch
 from ml_lab.graph_ui import graph_builder
 from ml_lab.feature_ui import feature_editor
-from ml_lab.training_ui import training_page
+from ml_lab.training_ui import training_page, inspection_page
 from ml_lab.export_ui import archive_controls, export_page
 from ml_lab.prediction_ui import single_prediction
 from ml_lab.drafts import sync_controls, remember_controls, review_steps, clear_drafts
@@ -53,7 +53,7 @@ if 'completed_steps' not in S:S.completed_steps=inferred_progress(S)
 if '_next_stage' in S:S['stage']=S.pop('_next_stage')
 else:S['stage']=S.get('stage',STAGES[0])
 if S['stage']=='Projects & repository':S['stage']=STAGES[0]
-if S['stage']=='8 · Export & load':S['stage']='8 · Export'
+if S['stage'] in ('8 · Export & load','8 · Export'):S['stage']='9 · Export'
 available=available_stages(S)
 if S.stage not in available:S.stage=available[-1]
 
@@ -86,13 +86,13 @@ def clear_study(study,label):
     invalidate_from(S,'explore')
     S.pending_edits.pop('split',None)
     complete(S,'split')
-    clear_drafts(S,('explore','pipeline','train','final'))
+    clear_drafts(S,('explore','pipeline','train','inspect','final'))
     S.pop('report_plots',None)
     S.pop('archived_plots',None)
     S.pop('_restored_seal',None)
     S.pop('training_controls',None)
     for k in list(S):
-        if k.startswith(('cfg_','run_','compare_','test_','pred_','artifact_','eda_','missing_','graph_','generated_')):del S[k]
+        if k.startswith(('cfg_','run_','compare_','_inspection_','test_','pred_','artifact_','eda_','missing_','graph_','generated_')):del S[k]
 
 with st.sidebar:
     st.markdown('### ML Workflow Practice',help='Complete each step to reveal the next one. ✓ means complete. ↻ means review after a change.')
@@ -297,8 +297,8 @@ def missing_values_panel(study):
                 S.config={**S.config,'missing_rules':updated['missing_rules']}
                 S.runs=[];S.final=None;S.loaded=None;S.batch_result=None;S.single_result=None
                 for key in list(S):
-                    if key.startswith(('eda_','cfg_','run_','compare_','test_','pred_','artifact_','graph_preview','graph_schemas','generated_')):del S[key]
-                clear_drafts(S,('explore','pipeline','train','final'))
+                    if key.startswith(('eda_','cfg_','run_','compare_','_inspection_','test_','pred_','artifact_','graph_preview','graph_schemas','generated_')):del S[key]
+                clear_drafts(S,('explore','pipeline','train','inspect','final'))
                 S.pop('training_controls',None)
                 S.pop('report_plots',None)
                 S.pop('archived_plots',None)
@@ -487,7 +487,7 @@ def pipeline_page():
     if st.button('Continue to model training',type='primary',disabled='pipeline' not in S.completed_steps):go_stage(3)
 
 
-def plot_diagnostics(model,frame,target,task):
+def plot_diagnostics(model,frame,target,task,*,extended=False):
     pred=model.predict(frame)
     if task=='Regression':
         vals=pd.DataFrame({'Actual':frame[target].to_numpy(),'Predicted':pred});vals['Residual']=vals.Actual-vals.Predicted
@@ -497,7 +497,20 @@ def plot_diagnostics(model,frame,target,task):
         fig=px.scatter(vals,x='Actual',y='Predicted',opacity=.6,color_discrete_sequence=['#00868f'])
         lo=min(vals.Actual.min(),vals.Predicted.min());hi=max(vals.Actual.max(),vals.Predicted.max())
         fig.add_shape(type='line',x0=lo,x1=hi,y0=lo,y1=hi,line=dict(dash='dash',color='#f0a44b'))
-        plot(fig,container=a,width='stretch');plot(px.scatter(vals,x='Predicted',y='Residual',opacity=.6,color_discrete_sequence=['#00868f']),container=b,width='stretch')
+        plot(fig,container=a,width='stretch',alt='Actual and predicted outcomes compared with perfect agreement.')
+        residuals=px.scatter(vals,x='Predicted',y='Residual',opacity=.6,color_discrete_sequence=['#00868f'])
+        residuals.add_hline(y=0,line_dash='dash',line_color='#f0a44b')
+        plot(residuals,container=b,width='stretch',alt='Prediction errors across fitted values, centered on a zero reference line.')
+        if extended:
+            a,b=st.columns(2)
+            a.markdown('**Actual vs. residuals**',help='Positive errors mean underprediction. Look for extreme outcomes where the model consistently misses high or low.')
+            b.markdown('**Residual distribution**',help='A narrow peak near zero indicates small errors. Long tails reveal unusually large misses.')
+            actual=px.scatter(vals,x='Actual',y='Residual',opacity=.6,color_discrete_sequence=['#00868f'])
+            actual.add_hline(y=0,line_dash='dash',line_color='#f0a44b')
+            plot(actual,container=a,alt='Residuals by observed outcome. Positive values indicate underprediction.')
+            hist=px.histogram(vals,x='Residual',nbins=30,color_discrete_sequence=['#00868f'])
+            hist.add_vline(x=0,line_dash='dash',line_color='#f0a44b')
+            plot(hist,container=b,alt='Frequency of prediction errors around zero.')
     else:
         classes=list(model.classes_)
         cm=confusion_matrix(frame[target],pred,labels=classes)
@@ -505,18 +518,38 @@ def plot_diagnostics(model,frame,target,task):
         plot(px.imshow(cm,x=classes,y=classes,text_auto=True,labels={'x':'Predicted','y':'Actual','color':'Rows'},color_continuous_scale='Teal'),width='stretch')
         st.caption('Accuracy measures all correct labels; balanced accuracy averages recall across classes. Macro F1 averages class-level F1 scores equally.')
         if len(classes)==2:
+            if extended and frame[target].nunique()==2:
+                from sklearn.metrics import roc_curve, precision_recall_curve
+                from ml_lab.inspection import response
+                scores=response(model,frame,1)
+                truth=frame[target].to_numpy()==classes[1]
+                fpr,tpr,_=roc_curve(truth,scores)
+                precision,recall,_=precision_recall_curve(truth,scores)
+                a,b=st.columns(2)
+                a.markdown('**ROC curve**',help='Compare the true positive and false positive rates across thresholds. Closer to the upper left is better.')
+                b.markdown('**Precision–recall curve**',help='See how many positive predictions are correct as more positives are detected. The dashed line shows the positive class share.')
+                roc=px.line(x=fpr,y=tpr,labels={'x':'False positive rate','y':'True positive rate'},color_discrete_sequence=['#00868f'])
+                roc.add_shape(type='line',x0=0,x1=1,y0=0,y1=1,line=dict(dash='dash',color='#f0a44b'))
+                pr=px.line(x=recall,y=precision,labels={'x':'Recall','y':'Precision'},color_discrete_sequence=['#00868f'])
+                pr.add_hline(y=truth.mean(),line_dash='dash',line_color='#f0a44b')
+                plot(roc,container=a,alt=f'True and false positive rates for {classes[1]} across thresholds.')
+                plot(pr,container=b,alt=f'Precision and recall for {classes[1]} across thresholds.')
             st.caption(f'ROC AUC treats {classes[1]!r} as the positive class and uses predicted probabilities, or decision scores when probabilities are unavailable. Log loss is shown only for models with predicted probabilities.')
 
 
 def train_page():
     if not require_study():return
-    training_page(S.study,save_project,go_stage,plot_diagnostics)
+    training_page(S.study,save_project,go_stage)
+
+
+def inspect_page():
+    if require_study():inspection_page(S.study,go_stage,plot_diagnostics)
 
 
 def final_page():
     if not require_study():return
     study=S.study
-    st.header('6 · Commit one model, reveal one test')
+    st.header('7 · Commit one model, reveal one test')
     teach('Choose using the configured validation or cross-validation evidence. The selected pipeline will be refitted on all development rows, then evaluated on the untouched test rows. This closes model selection for the study.')
     if not S.runs:st.info('Train at least one candidate first.');return
     if S.final is None:
@@ -531,7 +564,7 @@ def final_page():
                     result=final_fit(study,selected);result['reasoning']=reasoning;S.final=result;S.loaded=None;S.batch_result=None;S.single_result=None
                     clear_drafts(S,('explore','pipeline','train','final'))
                     invalidate_from(S,'predict')
-                    complete(S,'pipeline','train','final')
+                    complete(S,'pipeline','train','inspect','final')
                     save_project('Final test evaluated — study frozen')
                 st.rerun()
             except Exception as e:st.error(str(e))
@@ -548,7 +581,7 @@ def final_page():
     plot_diagnostics(final['pipeline'],test,study['target'],study['task'])
     predictions=pd.DataFrame({'row_id':test_ids,'actual':test[study['target']].to_numpy(),'prediction':final['predictions']})
     download_csv('Download final test predictions',predictions,'final_test_predictions.csv')
-    if st.button('Continue to prediction',type='primary'):go_stage(5)
+    if st.button('Continue to prediction',type='primary'):go_stage(6)
 
 
 def active_model():
@@ -558,7 +591,7 @@ def active_model():
 
 
 def prediction_page():
-    st.header('7 · Predict')
+    st.header('8 · Predict')
     teach('Use the final model to predict one observation or upload a batch. Enter values in the original units. The saved pipeline handles preprocessing.')
     active=active_model()
     if active is None:st.info('Complete final test evaluation, or open a saved project with a finalized model, to predict on new data.');return
@@ -611,7 +644,7 @@ def batch_prediction(model,meta):
         download_csv('Download batch predictions',r['predictions'],'batch_predictions.csv')
 
 
-pages=[repository_page,dataset_page,split_page,explore_page,pipeline_page,train_page,final_page,prediction_page,export_page]
+pages=[repository_page,dataset_page,split_page,explore_page,pipeline_page,train_page,inspect_page,final_page,prediction_page,export_page]
 try:
     current=STAGES.index(stage)
     for key,label in WORKFLOW[:current]:

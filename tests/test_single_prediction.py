@@ -64,7 +64,7 @@ def test_single_prediction_and_row_loading(task):
     repository.save_snapshot(project["id"], state, "Frozen")
     at = AppTest.from_file(str(APP), default_timeout=60).run()
     click(at, "Open selected project")
-    assert at.sidebar.radio[0].value == "7 · Predict"
+    assert at.sidebar.radio[0].value == "8 · Predict"
     assert [t.label for t in at.tabs] == ["Single observation", "Batch prediction"]
     assert len(at.get("plotly_chart")) == 4
     at.number_input(key="pred_one_row").set_value(7)
@@ -82,7 +82,7 @@ def test_single_prediction_and_row_loading(task):
     if task == "Classification":
         np.testing.assert_allclose(list(single["probabilities"].values()), model.predict_proba(raw)[0])
     assert "predict" in at.session_state["completed_steps"]
-    assert len(at.sidebar.radio[0].options) == 9
+    assert len(at.sidebar.radio[0].options) == 10
     assert len(at.metric) == 1
     at.number_input(key="pred_one_field_0").set_value(128.0).run()
     assert not at.metric

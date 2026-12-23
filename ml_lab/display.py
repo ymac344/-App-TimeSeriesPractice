@@ -88,7 +88,7 @@ def plot(fig, *, container=st, report_title=None, record=True, **kwargs):
         fig.update_coloraxes(colorbar_tickformat=".3~f")
     if record and st.session_state.get('study'):
         stage=st.session_state.get('stage','')
-        run=st.session_state.get('_plot_run','') if stage.startswith(('5','6')) else ''
+        run=st.session_state.get('_plot_run','') if stage.startswith(('6','7')) else ''
         axes=' vs '.join(str(t) for t in (fig.layout.xaxis.title.text,fig.layout.yaxis.title.text) if t)
         fallback='Training correlations' if stage.startswith('3') else 'Pipeline'
         title=report_title or fig.layout.title.text or axes or fallback

@@ -38,18 +38,21 @@ def test_full_regression_workflow_and_lock():
     click(at,'Train selected models')
     assert at.session_state['runs'][0]['config']['interactions']==[]
     assert len(at.session_state['runs'])==3
+    assert not any(s.label=='Inspect experiment' for s in at.selectbox)
+    click(at,'Continue to model inspection')
+    at.selectbox(key='compare_run').set_value('R03').run()
     click(at,'Continue to final test')
     at.selectbox[0].set_value('R03').run()
     at.text_area[0].set_value('Lower validation MAE with a justified interaction.').run()
     at.checkbox[0].check().run()
     stage(at,3)
-    stage(at,4)
+    stage(at,5)
     assert not at.checkbox(key='test_confirm').value
     assert at.selectbox(key='test_choice').value=='R03'
     at.checkbox(key='test_confirm').check().run()
     click(at,'Lock model & evaluate final test')
     assert at.session_state['final'] is not None
-    assert len(at.sidebar.radio[0].options)==8
+    assert len(at.sidebar.radio[0].options)==9
     comparison=at.dataframe[0].value.set_index('Metric')
     run=at.session_state['runs'][2]
     assert comparison.loc['MAE','Training']==run['train_metrics']['MAE']
@@ -61,17 +64,17 @@ def test_full_regression_workflow_and_lock():
     stage(at,2)
     use_quick(at)
     assert next(b for b in at.button if b.label=='Apply pipeline').disabled
-    stage(at,5)
+    stage(at,6)
     click(at,'Run batch prediction')
     assert len(at.session_state['batch_result']['predictions'])==900
     assert 'drift' not in at.session_state['batch_result']
     assert not any('monitor' in d.label.lower() for d in at.download_button)
     assert any('Export' in label for label in at.sidebar.radio[0].options)
     assert len(at.get('download_button'))>=3
-    at.session_state['_next_stage']='8 · Export'
+    at.session_state['_next_stage']='9 · Export'
     at.session_state['completed_steps']=at.session_state['completed_steps']+['export']
     at.run();healthy(at)
-    assert at.sidebar.radio[0].value=='8 · Export'
+    assert at.sidebar.radio[0].value=='9 · Export'
     at.download_button(key='export_download_zip').click().run(timeout=120)
     healthy(at)
     assert any(d.label=='Download project ZIP' for d in at.get('download_button'))
@@ -87,6 +90,16 @@ def test_classification_smoke():
     scores=at.session_state['runs'][0]['val_metrics']
     assert {'Accuracy','Balanced accuracy','Macro F1','ROC AUC','Log loss'}==set(scores)
     assert at.session_state['runs'][0]['cv_metric']=='Balanced accuracy'
+    click(at,'Continue to model inspection')
+    assert at.sidebar.radio[0].value=='6 · Model inspection'
+    assert at.selectbox(key='compare_class_R01').value==1
+    click(at,'Compute SHAP importance')
+    assert any('Mean absolute SHAP' in d.value for d in at.dataframe)
+    assert any('Partial dependence' in k for k in at.session_state['report_plots'])
+    assert any('SHAP importance' in k for k in at.session_state['report_plots'])
+    at.selectbox(key='compare_class_R01').set_value(0).run()
+    healthy(at)
+    assert not any('Mean absolute SHAP' in d.value for d in at.dataframe)
 
 
 def uploaded_app(frame, filename='uploaded.csv'):
@@ -299,6 +312,8 @@ def test_training_cards_random_search_and_sequential_cv():
     assert run['evaluation']=='Cross-validation' and run['search_candidates']==2
     assert len(run['cv_scores'])==3 and not run['val_metrics']
     stage(at,4)
+    assert any('Training diagnostics' in h.value for h in at.subheader)
+    stage(at,5)
     assert 'Final test' not in at.dataframe[0].value.columns
     assert not at.text_area(key='test_reason').value
     lock_label='Lock model & evaluate final test'
@@ -541,6 +556,7 @@ def test_lag_only_model_and_sidebar_log():
     click(reopened, "Continue to model training")
     select_models(reopened, ["Linear / logistic"])
     click(reopened, "Train selected models")
+    click(reopened, "Continue to model inspection")
     click(reopened, "Compute validation permutation importance")
     assert any("price_lag_2" in table.value["Feature"].tolist() for table in reopened.dataframe if "Feature" in table.value)
     stage(reopened, 2)
@@ -612,7 +628,7 @@ def test_sidebar_saves_pipeline_draft_and_tracks_review_until_retrained():
     assert '5 · Train & compare ↻' in at.sidebar.radio[0].options
     assert len(at.sidebar.radio[0].options)==6
     stage(at,3)
-    assert next(b for b in at.button if b.label=='Continue to final test').disabled
+    assert next(b for b in at.button if b.label=='Continue to model inspection').disabled
     click(at,'Train selected models')
     assert '5 · Train & compare ✓' in at.sidebar.radio[0].options
 
@@ -661,6 +677,7 @@ def test_baseline_checklist_and_saved_selection():
             options=options[1:]
         click(at,'Train selected models')
         assert at.session_state['runs'][0]['tuning_grid']=={'strategy':options}
+        click(at,'Continue to model inspection')
         assert any('Benchmark' in table.value.columns and len(table.value)==len(options)
                    for table in at.dataframe)
 

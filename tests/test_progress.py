@@ -29,7 +29,7 @@ def test_new_dataset_clears_choices_and_retains_review_until_each_step_is_done()
     assert review_steps(state) == {key for key, _ in WORKFLOW[2:]}
     invalidate_from(state, 'explore')
     complete(state, 'split', 'explore', 'pipeline')
-    assert review_steps(state) == {'train', 'final', 'predict', 'export'}
+    assert review_steps(state) == {'train', 'inspect', 'final', 'predict', 'export'}
 
 
 def test_embedding_checkbox_is_saved_without_marking_model_results_stale():
