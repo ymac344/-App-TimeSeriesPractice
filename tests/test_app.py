@@ -74,8 +74,7 @@ def test_full_regression_workflow_and_lock():
     at.download_button(key='export_download_zip').click().run(timeout=120)
     healthy(at)
     assert any(d.label=='Download project ZIP' for d in at.get('download_button'))
-    assert sum(d.label=='Download activity log' for d in at.get('download_button'))==1
-    assert any(d.label=='Download activity log' for d in at.sidebar.get('download_button'))
+    assert not any(d.label=='Download activity log' for d in at.download_button)
 
 def test_classification_smoke():
     from ml_lab.sample import sample_data
@@ -512,7 +511,7 @@ def test_lag_only_model_and_sidebar_log():
     from ml_lab.search import train_search
     raw = pd.DataFrame({"period": range(100), "price": np.arange(100) * 2, "sales": range(100)})
     at = uploaded_app(raw)
-    assert [b.label for b in at.sidebar.get("download_button")].count("Download activity log") == 1
+    assert [b.label for b in at.sidebar.download_button] == ["Download project ZIP"]
     at.radio(key="split_strategy").set_value("Sequential").run()
     click(at, "Create study")
     click(at, "Continue to pipeline")

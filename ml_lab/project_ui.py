@@ -152,9 +152,6 @@ def activity_panel():
         return
     try:
         entries=repo.activity_entries(S.project['id'])
-        st.download_button('Download activity log', repo.activity_text(S.project['id']).encode('utf-8'),
-                           'activity.log', 'text/plain', on_click='ignore', icon=':material/download:',
-                           help='Download the full timestamped history for this project.')
         with st.container(height=300):
             items=[]
             for entry in reversed(entries[-15:]):

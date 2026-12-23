@@ -63,7 +63,7 @@ Datasets are stored as Parquet; definitions and metadata use JSON; estimators us
 5. **Train & compare:** Baseline lists all benchmarks for the task, checked by default. Inspect Baseline to compare their scores. Its best result enters the leaderboard. Other models have their own tuning and search controls. Compare the resulting selection scores and best settings.
 6. **Final test:** commit one model, refit it on all development rows, and evaluate once on the reserved test. This freezes the study. Compare the original training and validation scores (or the cross-validation mean) with the refitted model and a reference baseline on the test set.
 7. **Predict & monitor:** predict on new raw-input batches and inspect input drift and available outcome metrics.
-8. **Export:** generate and download a project ZIP. Download the activity log from **Recent activity** in the sidebar.
+8. **Export:** generate and download a project ZIP. The ZIP includes the complete activity log.
 
 The sidebar shows completed screens and the next available step. **Use dataset & configure evaluation** reveals Split & evaluation. **Create study** reveals Explore. Use **Continue to pipeline** to complete exploration, then apply or generate a pipeline to unlock training. Successful training, final evaluation and batch prediction unlock Final test, Predict & monitor and Export in turn. A loaded project opens at the first unfinished step. You can save a ZIP at any point in the sidebar using **Download project ZIP** below **Save workflow now**.
 
@@ -213,7 +213,7 @@ With observed outcomes, batch metrics are compared with the saved training, vali
 
 ### Project activity log
 
-The sidebar’s **Recent activity** panel replaces Active study and shows the latest 15 saved workflow actions, newest first, with UTC timestamps and plain-language descriptions. Dataset selection, split setup, applied preprocessing, graph changes, training, final evaluation, and batch predictions are recorded. Unapplied widget edits are not recorded as completed actions. Choose **Download activity log** under **Recent activity** in the left menu, or read `projects/<project-id>/activity.log`. This UTF-8 file is updated with successful saves and retained when the project is reopened or an older snapshot is selected. Permanently deleting a project also deletes its activity log. Existing projects recover history from their saved snapshot descriptions.
+The sidebar’s **Recent activity** panel replaces Active study and shows the latest 15 saved workflow actions, newest first, with UTC timestamps and plain-language descriptions. Dataset selection, split setup, applied preprocessing, graph changes, training, final evaluation, and batch predictions are recorded. Unapplied widget edits are not recorded as completed actions. Open `activity.log` in the project ZIP or read `projects/<project-id>/activity.log`. This UTF-8 file is updated with successful saves and retained when the project is reopened or an older snapshot is selected. Permanently deleting a project also deletes its activity log. Existing projects recover history from their saved snapshot descriptions.
 
 ### Fully connected neural networks
 
@@ -225,6 +225,7 @@ Choose **Download project ZIP** in the sidebar or on the Export screen. One clic
 
 | File or directory | Contents |
 |---|---|
+| `activity.log` | Full timestamped project history |
 | `report.xlsx` | Linked overview, partitions, transformations, training statistics, run settings, model parameters, selection and final scores, charts and activity when available |
 | `data/raw/` | Imported source table and study partitions before fitted preprocessing |
 | `data/preprocessed/` | Transformed train, optional validation, test and combined eligible rows |

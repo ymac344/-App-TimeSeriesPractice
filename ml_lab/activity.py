@@ -1,5 +1,13 @@
 """Plain-language descriptions of committed workflow actions."""
 
+def format_activity(entries):
+    """Write one timestamped line per event for both local and ZIP logs."""
+    def single_line(value):
+        return " ".join(str(value).split())
+
+    return "".join(f"[{single_line(row['time'])}] {single_line(row['message'])}\n" for row in entries)
+
+
 def describe_change(reason,state):
     study=state.get('study') or {}
     if reason=='Dataset selected':

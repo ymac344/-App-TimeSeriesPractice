@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from ml_lab.activity import format_activity
 from ml_lab.missing import replace_markers
 from ml_lab.portable import LIMIT, project_files
 from ml_lab.preprocess import transform_splits, write_csv
@@ -16,6 +17,7 @@ ROOT = Path(__file__).parent
 GUIDE = """ModelPractice project
 
 Start with report.xlsx. It summarizes the current workflow, experiments and plots.
+Read activity.log for the complete timestamped history.
 To resume, choose Load project in ModelPractice and upload this entire ZIP.
 Keep project/ intact. JSON files restore settings and data. PNG files preserve previous charts.
 Saved scores are retained. Models are refitted from their recorded settings.
@@ -129,6 +131,7 @@ def build_archive(project, state, activity, plots):
             csv("data/batch_predictions.csv", state["batch_result"]["predictions"])
         for i, (_, png) in enumerate(images, 1):
             out.writestr(f"plots/figure_{i:02}.png", png)
+        out.writestr("activity.log", format_activity(activity))
         out.writestr("report.xlsx", report(project, state, settings, raw, processed, images, activity))
         out.writestr("README.txt", GUIDE + "\n" + "\n".join(notes))
     if data.tell() > LIMIT:

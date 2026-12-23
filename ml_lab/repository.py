@@ -15,6 +15,7 @@ import pandas as pd
 import sklearn
 import skops.io as sio
 from sklearn.base import BaseEstimator
+from ml_lab.activity import describe_change, format_activity
 
 PROJECT_FORMAT=1
 IDENTIFIER=re.compile(r'^[a-f0-9]{32}$')
@@ -130,7 +131,6 @@ def save_snapshot(project_id,state,reason='Saved manually'):
         _json_write(temporary/'state.json',encode(state))
         snapshot={'id':identifier,'reason':reason,'created_utc':datetime.now(timezone.utc).isoformat(),
                   'format_version':PROJECT_FORMAT,'sklearn_version':sklearn.__version__,'inventory':inventory}
-        from ml_lab.activity import describe_change
         snapshot['activity']=describe_change(reason,state)
         _json_write(temporary/'snapshot.json',snapshot)
         os.replace(temporary,workflows/identifier)
@@ -211,8 +211,7 @@ def activity_entries(project_id):
 
 
 def activity_text(project_id):
-    def single_line(value):return ' '.join(str(value).split())
-    return '\n'.join(f"[{entry['time']}] {single_line(entry['message'])}" for entry in activity_entries(project_id))+'\n'
+    return format_activity(activity_entries(project_id))
 
 
 def write_activity_log(project_id):

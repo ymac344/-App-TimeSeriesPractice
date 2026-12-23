@@ -138,6 +138,9 @@ def test_reloaded_project_preserves_activity_and_plots():
     exported, notes = build_archive(project, state, entries, {})
     assert not notes
     with ZipFile(io.BytesIO(exported)) as z:
+        assert z.read("activity.log").decode("utf-8") == repository.activity_text(project["id"])
+        assert b"Original study" in z.read("activity.log")
+        assert b"Loaded project from ZIP" in z.read("activity.log")
         assert z.read("plots/figure_01.png") == output.getvalue()
         book = openpyxl.load_workbook(io.BytesIO(z.read("report.xlsx")))
         assert len(book["Plots"]._images) == 1
