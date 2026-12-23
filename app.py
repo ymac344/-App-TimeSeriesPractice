@@ -530,7 +530,17 @@ def prediction_page():
     if active is None:st.info('Complete final test evaluation, or open a saved project with a finalized model, to predict on new data.');return
     model,meta=active
     st.caption(f"Active model: {meta['model']} · Target: {meta['target']} · Fitted on {meta['fit_partition']}")
-    with st.expander('Required input schema'):dataframe(pd.DataFrame({'Column':meta['features'],'Type':['numeric' if c in meta['config']['numeric'] else 'date' if 'date_parts' in meta['config'].get('feature_rules',{}).get(c,{}) else 'categorical' for c in meta['features']]}),hide_index=True)
+    with st.expander('Required input schema'):
+        schema = []
+        for column in meta['features']:
+            rule = meta['config'].get('feature_rules', {}).get(column, {})
+            kind = 'numeric' if column in meta['config']['numeric'] else 'categorical'
+            if 'date_parts' in rule:
+                kind = 'date'
+            if rule.get('kind') == 'Binary':
+                kind = f"binary (0 = {rule['levels'][0]}, 1 = {rule['levels'][1]})"
+            schema.append({'Column': column, 'Type': kind})
+        dataframe(pd.DataFrame(schema),hide_index=True)
     frame=None
     file=st.file_uploader('Prediction file',type=['csv','xlsx'],key='pred_upload',help='Upload raw predictors with the same column names as training. Include the target to measure performance.')
     st.caption('Upload a CSV or Excel file with the required input columns, run predictions, and download the results as CSV. Include the target column optionally to compare observed outcomes with predictions.')

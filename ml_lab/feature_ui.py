@@ -8,7 +8,7 @@ import streamlit as st
 
 from ml_lab.display import dataframe
 from ml_lab.engine import default_config, validate_config
-from ml_lab.feature_steps import DATE_PARTS, FeatureSteps, MATH, SCALERS, filtered_study, parse_dates
+from ml_lab.feature_steps import DATE_PARTS, FeatureSteps, MATH, SCALERS, binary_labels, filtered_study, parse_dates
 from ml_lab.progress import complete, invalidate_from
 
 
@@ -17,7 +17,7 @@ def histogram_html(series, kind):
     valid = series.dropna()
     chart = "No nonmissing training values"
     if len(valid):
-        if kind == "Categorical":
+        if kind in ("Categorical", "Binary"):
             counts = valid.astype(str).value_counts().head(6)
             rows = []
             for value, count in counts.items():
@@ -38,6 +38,8 @@ def histogram_html(series, kind):
 
 HISTOGRAM_STYLE = """
 <style>
+.mp-association {display:inline-block; margin-left:12px; font-size:.85rem;
+                 cursor:help; font-variant-numeric:tabular-nums; text-decoration:underline dotted}
 .mp-hist {position:relative; display:inline-block; color:#007e87; font-size:.85rem;
           cursor:help; text-decoration:underline dotted; text-underline-offset:3px}
 .mp-hist [role=tooltip] {display:none; position:absolute; left:0; bottom:100%; width:min(260px,72vw);
@@ -56,26 +58,83 @@ HISTOGRAM_STYLE = """
 """
 
 
-def distribution(label, study, name, kind):
+def target_association(x, y, kind, task, levels=None):
+    """Compare complete training pairs without imposing an order on nominal labels."""
+    valid = x.notna() & y.notna()
+    x, y = x[valid], y[valid]
+    if len(x) < 2 or x.nunique() < 2 or y.nunique() < 2:
+        return "—", "Need two or more complete training pairs with variation in both columns."
+    note = f"{len(x):,} complete training pairs. "
+    if kind == "Date":
+        x = x.astype("int64")
+        note += "Dates use chronological order and elapsed time. "
+    elif kind == "Binary":
+        levels = levels or sorted(x.unique())
+        if len(levels) != 2:
+            return "—", "Binary features require two distinct training values."
+        x = x.eq(levels[1]).astype(float)
+        note += f"Input 1 = {levels[1]}. "
+    groups = kind == "Categorical"
+    classes = task == "Classification"
+    if classes and not groups and y.nunique() == 2:
+        positive = sorted(y.unique())[-1]
+        y = y.eq(positive).astype(float)
+        note += f"Target 1 = {positive}. "
+        classes = False
+    if not groups and not classes:
+        score = x.astype(float).corr(y.astype(float))
+        if not np.isfinite(score):
+            return "—", "No measurable variation in the paired values."
+        return f"r = {score:.3f}", note + "Pearson correlation with the target, from −1 to +1. The sign indicates direction."
+    if groups and x.nunique() == len(x):
+        return "—", "Every category is unique. There are no repeated groups to compare."
+    if groups and classes:
+        table = pd.crosstab(x.rename("feature"), y.rename("outcome")).to_numpy(dtype=float)
+        expected = np.outer(table.sum(axis=1), table.sum(axis=0)) / len(x)
+        chi2 = np.sum((table - expected)**2 / expected)
+        score = np.sqrt(chi2 / (len(x) * (min(table.shape) - 1)))
+        return f"V = {score:.3f}", note + "Cramér’s V measures categorical association from 0 to 1. Many categories can inflate it."
+    labels, numbers = (x, y) if groups else (y, x)
+    numbers = numbers.astype(float)
+    means = numbers.groupby(labels, observed=True).transform("mean")
+    score = np.sqrt(((means - numbers.mean())**2).sum() / ((numbers - numbers.mean())**2).sum())
+    return f"η = {score:.3f}", note + "Correlation ratio from 0 to 1. Larger values indicate greater differences between group means."
+
+
+def association_html(x, y, kind, task, levels=None):
+    text, explanation = target_association(x, y, kind, task, levels)
+    return f'<span class="mp-association" title="{escape(explanation)}">{text}</span>'
+
+
+def distribution(label, study, name, kind, levels=None):
     values = study["data"][name]
     if kind == "Date":
         values = parse_dates(values)
+    elif kind == "Binary":
+        values = binary_labels(values)
     elif kind == "Numeric":
         values = pd.to_numeric(values, errors="coerce").replace([np.inf, -np.inf], np.nan)
     else:
         values = values.replace(r"^\s*$", np.nan, regex=True)
     counts = {part: int(values.iloc[study[part]].isna().sum()) for part in ("train", "val", "test")}
     val = counts["val"] if len(study["val"]) else "CV folds"
-    label.caption(f"Missing · Train {counts['train']} · Val {val} · Test {counts['test']}")
-    label.html(histogram_html(values.iloc[study["train"]], kind))
+    label.caption(f"Missing: Train {counts['train']} · Val {val} · Test {counts['test']}")
+    training = values.iloc[study["train"]]
+    html = histogram_html(training, kind)
+    if name != study["target"]:
+        target = study["data"][study["target"]].iloc[study["train"]]
+        html += association_html(training, target, kind, study["task"], levels)
+    label.html(html)
 
 
-def controls(left, right, kind, saved, key, locked):
+def controls(left, right, kind, saved, key, locked, training_column=None):
     categorical = kind == "Categorical"
     date = kind == "Date"
     missing = ["Keep missing", "Most frequent"]
     if categorical:
         missing.append("Missing label")
+    elif kind == "Binary":
+        missing.append("Zero")
     elif not date:
         missing.extend(["Median", "Mean", "Zero"])
     missing.extend(["Exclude row", "Exclude column"])
@@ -87,6 +146,20 @@ def controls(left, right, kind, saved, key, locked):
     if fill == "Exclude column":
         right.caption("This column will be left out of the model.")
         return {"missing": fill, "steps": []}
+    if kind == "Binary":
+        levels = sorted(binary_labels(training_column).dropna().unique().tolist())
+        if len(levels) != 2:
+            right.warning(f"Found {len(levels)} distinct training values. Binary needs exactly two.")
+        else:
+            positive = next((v for v in levels if v.lower() in ("1", "yes", "true", "y", "on")), levels[-1])
+            if set(saved.get("levels", [])) == set(levels):
+                positive = saved["levels"][1]
+            one = right.selectbox("Value coded as 1", levels, index=levels.index(positive),
+                key=key + "_one", disabled=locked,
+                help="The other value becomes 0. This mapping is saved with the pipeline. Zero imputation uses the value coded as 0.")
+            levels = [v for v in levels if v != one] + [one]
+            right.text(f"0 = {levels[0]} · 1 = {one}")
+        return {"kind": "Binary", "levels": levels, "missing": fill, "steps": []}
     if date:
         right.markdown("**Encoding**")
         choices = ["Ignored", "Numerical", "Binary"]
@@ -124,6 +197,7 @@ def feature_editor(study, save_project, go_stage):
     if not saved and (applied.get("graph") is None or applied["graph"]["nodes"]):
         st.info("An existing pipeline is active. The rows below are a new draft. Apply them only if you want to replace that pipeline.")
     st.caption("Check the features to include. Hover over Histogram for training data. Missing counts show training, validation (Val) and test rows separately.")
+    st.caption("Training association with the target: Pearson r for numeric pairs, correlation ratio η for grouped values, and Cramér’s V for two categorical variables. Hover over a score for details.")
     st.html(HISTOGRAM_STYLE)
     for i, name in enumerate(train.columns):
         if name == study["group"]:
@@ -145,18 +219,19 @@ def feature_editor(study, save_project, go_stage):
                 kind = "Numeric" if study["task"] == "Regression" else "Categorical"
                 distribution(label, study, name, kind)
                 continue
-            kinds = ["Numeric", "Categorical", "Date"]
+            kinds = ["Numeric", "Categorical", "Binary", "Date"]
             initial = prior.get("kind", "Date" if "date_parts" in prior else
                                 "Numeric" if name in applied["numeric"] or
                                 (name not in applied["categorical"] and pd.api.types.is_numeric_dtype(train[name])) else "Categorical")
             kind = role.selectbox("Feature type", kinds, index=kinds.index(initial), key=key + "_type",
                                   disabled=locked or not included,
-                                  help="Use Numeric for measurements, Categorical for labels, or Date for calendar features.")
-            distribution(label, study, name, kind)
+                                  help="Use Numeric for measurements, Categorical for labels, Binary for two values, or Date for calendar features.")
             if not included:
+                distribution(label, study, name, kind, prior.get("levels"))
                 steps.caption("Excluded from the model.")
                 continue
-            spec = controls(fill, steps, kind, prior, key + kind, locked)
+            spec = controls(fill, steps, kind, prior, key + kind, locked, train[name])
+            distribution(label, study, name, kind, spec.get("levels"))
             if spec["missing"] == "Exclude column" or (kind == "Date" and all(v == "Ignored" for v in spec["date_parts"].values())):
                 cfg.setdefault("inactive_features", {})[name] = dict(spec, kind=kind)
                 if "date_parts" in spec:
@@ -168,7 +243,8 @@ def feature_editor(study, save_project, go_stage):
     st.subheader("Custom features")
     st.caption("Use numeric inputs after filling gaps and before scaling. Each formula adds a column and can reference earlier formulas. Row exclusions are checked before filling gaps.")
     with st.expander("Formula examples and available inputs"):
-        st.text("Numeric inputs: " + ", ".join(f"[{c}]" for c in cfg["numeric"]))
+        inputs = cfg["numeric"] + [c for c, rule in cfg["feature_rules"].items() if rule.get("kind") == "Binary"]
+        st.text("Numeric and binary inputs: " + ", ".join(f"[{c}]" for c in inputs))
         for source, math in [
             (r"\frac{[distance_km]}{[weight_kg]}", r"\frac{\text{distance\_km}}{\text{weight\_kg}}"),
             (r"\sqrt{[order value]} + [units]^2", r"\sqrt{\text{order value}} + \text{units}^{2}"),
@@ -181,6 +257,7 @@ def feature_editor(study, save_project, go_stage):
     formulas = applied.get("formula_draft", applied.get("formulas", []))
     count = st.number_input("Number of custom features", 0, 30, len(formulas), key="cfg_formula_count",
                             disabled=locked, help="Increase to add a formula. Decrease to remove formulas from the bottom. Changes take effect when you apply the pipeline.")
+    formula_scores = {}
     for i in range(count):
         entry = formulas[i] if i < len(formulas) else {}
         key = f"cfg_formula_{i}"
@@ -190,7 +267,8 @@ def feature_editor(study, save_project, go_stage):
                                 help="Choose a unique name that does not already appear in the dataset.").strip()
             formula = b.text_input("Formula", entry.get("formula", ""), key=key + "_text", disabled=locked,
                                    placeholder=r"\frac{[distance_km]}{[weight_kg]}", max_chars=500,
-                                   help="Wrap column names in square brackets. Use * for multiplication and ^ for powers. Only included numeric predictors and earlier formulas are allowed.")
+                                   help="Wrap column names in square brackets. Use * for multiplication and ^ for powers. Only included numeric or binary predictors and earlier formulas are allowed.")
+            formula_scores[name] = st.empty()
             left, right = st.columns([1, 2])
             cfg["formulas"].append(dict(name=name, formula=formula,
                 **controls(left, right, "Numeric", entry, key, locked)))
@@ -199,7 +277,9 @@ def feature_editor(study, save_project, go_stage):
         cfg["formula_draft"] = cfg["formulas"]
         cfg["formulas"] = [item for item in cfg["formulas"] if item["missing"] != "Exclude column"]
     changed = cfg != applied
-    if st.button("Apply pipeline", type="primary", disabled=locked):
+    apply = st.button("Apply pipeline", type="primary", disabled=locked)
+    restore_preview = not changed and cfg["formulas"] and "cfg_feature_preview" not in state
+    if apply or restore_preview:
         try:
             validate_config(study, cfg)
             builder = FeatureSteps(cfg["numeric"], cfg["categorical"], cfg["feature_rules"],
@@ -209,18 +289,25 @@ def feature_editor(study, save_project, go_stage):
         except (ValueError, TypeError, OverflowError) as error:
             st.error(f"Pipeline unchanged. {error}")
             return
-        state.config = cfg
+        state.cfg_formula_scores = {
+            item["name"]: association_html(preview[item["name"]], train.loc[preview.index, study["target"]], "Numeric", study["task"])
+            for item in cfg["formulas"]}
         state.cfg_feature_preview = preview.head(12)
         state.cfg_dropped = [len(study[p]) - len(selected[p]) for p in ("train", "val", "test")]
         state.cfg_unfilled = preview.columns[preview.isna().any()].tolist()
-        invalidate_from(state, "train")
-        complete(state, "pipeline")
-        save_project("Applied feature settings and formulas")
-        changed = False
-        st.success(f"Pipeline applied with {preview.shape[1]} output features.")
+        if apply:
+            state.config = cfg
+            invalidate_from(state, "train")
+            complete(state, "pipeline")
+            save_project("Applied feature settings and formulas")
+            changed = False
+            st.success(f"Pipeline applied with {preview.shape[1]} output features.")
     if changed:
         st.caption("Apply these settings to replace the current pipeline. Earlier experiments keep their original settings.")
     elif "cfg_feature_preview" in state:
+        for name, score in state.get("cfg_formula_scores", {}).items():
+            if name in formula_scores:
+                formula_scores[name].html("After processing " + score)
         if any(state.get("cfg_dropped", [])):
             a, b, c = state.cfg_dropped
             st.info(f"Rows excluded · Training {a} · Validation {b} · Test {c}")

@@ -31,3 +31,28 @@ def test_precision_is_display_only():
     assert fig.layout.yaxis.hoverformat == ".3f"
     assert fig.layout.xaxis.hoverformat is None
     assert fig.data[0].y[0] == 0.123456
+
+
+def test_target_association_types_and_missing_pairs():
+    from ml_lab.feature_ui import target_association
+    x = pd.Series([1., 2., None, 4.])
+    y = pd.Series([4., 3., 100., 1.])
+    assert target_association(x, y, 'Numeric', 'Regression')[0] == 'r = -1.000'
+    a = pd.Series(['no','yes','no','yes'])
+    b = pd.Series([0.,1.,0.,1.])
+    assert target_association(a, b, 'Binary', 'Regression', ['yes','no'])[0] == 'r = -1.000'
+    assert target_association(a, b, 'Categorical', 'Regression')[0] == 'η = 1.000'
+    assert target_association(a, a, 'Categorical', 'Classification')[0] == 'V = 1.000'
+    assert target_association(b, a, 'Numeric', 'Classification')[0] == 'r = 1.000'
+    assert target_association(b, b*0, 'Numeric', 'Regression')[0] == '—'
+
+
+def test_feature_summary_ignores_held_out_outcomes():
+    from ml_lab.feature_ui import distribution
+    from unittest.mock import Mock
+    label = Mock()
+    study = dict(data=pd.DataFrame({'x':[1,2,3,4,5], 'y':[1,2,3,-80,-90]}),
+                 train=[0,1,2], val=[3], test=[4], target='y', task='Regression')
+    distribution(label,study,'x','Numeric')
+    assert 'r = 1.000' in label.html.call_args.args[0]
+    assert label.caption.call_args.args[0].startswith('Missing: Train')

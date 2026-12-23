@@ -123,6 +123,22 @@ def date_outputs(name, spec, raw, fitted, fitting):
             raise ValueError(f"Invalid date encoding for {name}.")
 
 
+def binary_labels(series):
+    # CSV readers can return 0.0/1.0 instead of 0/1 when blanks are present.
+    return (series.astype("string").str.strip().replace("", pd.NA)
+            .str.replace(r"^([+-]?\d+)\.0+$", r"\1", regex=True))
+
+
+def binary_values(series, spec):
+    levels = spec["levels"]
+    if len(levels) != 2 or len(set(levels)) != 2:
+        raise ValueError(f"{series.name}: Binary requires exactly two distinct nonmissing training values.")
+    labels = binary_labels(series)
+    if (labels.notna() & ~labels.isin(levels)).any():
+        raise ValueError(f"{series.name}: unexpected binary value. Expected {levels[0]!r} or {levels[1]!r}.")
+    return labels.map({levels[0]: 0., levels[1]: 1.}).to_numpy(dtype=float, na_value=np.nan)
+
+
 def eligible_rows(frame, cfg):
     """A deterministic pre-fit mask shared by training, scoring and batch prediction."""
     keep = np.ones(len(frame), dtype=bool)
@@ -138,6 +154,9 @@ def eligible_rows(frame, cfg):
             keep &= series.notna().to_numpy()
     if any(s["missing"] == "Exclude row" for s in formulas):
         inputs = {c: base[c].to_numpy(dtype=float) for c in cfg["numeric"]}
+        for name, rule in rules.items():
+            if rule.get("kind") == "Binary":
+                inputs[name] = binary_values(base[name], rule)
         for spec in formulas:
             values = formula_values(spec["formula"], inputs)
             inputs[spec["name"]] = values
@@ -181,7 +200,10 @@ class FeatureSteps(FeatureBuilder):
                         raise ValueError(f"Duplicate output {label}. Rename a feature.")
                     outputs[label] = column
                 continue
-            if "formula" in spec:
+            if spec.get("kind") == "Binary":
+                raw = binary_values(base[name], spec)
+                categorical = False
+            elif "formula" in spec:
                 try:
                     raw = formula_values(spec["formula"], inputs)
                 except ValueError as error:

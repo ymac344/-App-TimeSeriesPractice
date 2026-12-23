@@ -102,3 +102,21 @@ def test_missing_exclusion_stays_aligned(evaluation):
     assert list(batch.index) == list(filtered["test"])
     np.testing.assert_allclose(batch.prediction, final["predictions"])
     assert len(study["test"]) == 20
+
+
+def test_binary_mapping_missing_values_and_unseen_labels():
+    rule = dict(kind="Binary", levels=["No", "Yes"], missing="Most frequent", steps=[])
+    builder = FeatureSteps([], ["flag"], {"flag": rule},
+        [dict(name="bonus", formula="[flag] * 5", missing="Zero", steps=[])])
+    builder.fit(pd.DataFrame({"flag": ["Yes", "No", "Yes", None]}))
+    out = builder.transform(pd.DataFrame({"flag": ["No", None, "Yes", "No"]}))
+    assert out.flag.tolist() == [0, 1, 1, 0]
+    assert out.bonus.tolist() == [0, 5, 5, 0]
+    with pytest.raises(ValueError, match="unexpected binary value"):
+        builder.transform(pd.DataFrame({"flag": ["Maybe"]}))
+    rule.update(levels=["0", "1"], missing="Keep missing")
+    raw = pd.DataFrame({"flag": [0., 1., np.nan]})
+    np.testing.assert_allclose(builder.fit_transform(raw).flag, raw.flag)
+    rule.update(levels=["No", "Yes", "Maybe"])
+    with pytest.raises(ValueError, match="exactly two"):
+        builder.fit(raw)

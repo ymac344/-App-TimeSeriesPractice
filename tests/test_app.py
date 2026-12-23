@@ -439,3 +439,29 @@ def test_date_and_exclusion_editor():
     study=resumed.session_state["study"]
     run=train_search(study,resumed.session_state["config"],"Baseline",{})
     assert manifest(study,final_fit(study,run))["features"] == ["when"]
+
+
+def test_binary_editor_remembers_positive_value():
+    import pandas as pd
+    from ml_lab.artifacts import export_bundle, load_bundle, manifest
+    from ml_lab.engine import final_fit
+    from ml_lab.search import train_search
+    frame = pd.DataFrame({"flag": ["Yes", "No"] * 50, "target": range(100)})
+    at = uploaded_app(frame)
+    click(at, "Create study")
+    click(at, "Continue to pipeline")
+    at.selectbox(key="cfg_feature_0_type").set_value("Binary").run()
+    healthy(at)
+    assert at.selectbox(key="cfg_feature_0Binary_one").value == "Yes"
+    at.selectbox(key="cfg_feature_0Binary_one").set_value("No")
+    click(at, "Apply pipeline")
+    resumed = AppTest.from_file(str(APP), default_timeout=120).run()
+    click(resumed, "Open selected project")
+    stage(resumed, 2)
+    assert resumed.selectbox(key="cfg_feature_0_type").value == "Binary"
+    assert resumed.selectbox(key="cfg_feature_0Binary_one").value == "No"
+    study = resumed.session_state["study"]
+    run = train_search(study, resumed.session_state["config"], "Linear / logistic", {})
+    final = final_fit(study, run)
+    loaded, _ = load_bundle(export_bundle(final["pipeline"], manifest(study, final)))
+    assert loaded.named_steps["features"].transform(frame.head(2)).flag.tolist() == [0, 1]
