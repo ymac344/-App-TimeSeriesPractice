@@ -8,7 +8,7 @@ PREFIXES = {
     'pipeline': ('cfg_feature_', 'cfg_formula_', 'cfg_lag_', 'cfg_builder_mode', 'cfg_quick_',
                  'cfg_numeric', 'cfg_categorical', 'graph_selected_node', 'graph_action_',
                  'graph_transform_', 'graph_param_', 'graph_copies_', 'graph_merge_', 'graph_rename_'),
-    'train': ('run_include_', 'run_tune_', 'run_values_', 'run_search_', 'run_iterations_',
+    'train': ('run_include_', 'run_benchmark_', 'run_tune_', 'run_values_', 'run_search_', 'run_iterations_',
               'run_sampling_', 'run_nn_', 'run_label', 'run_note'),
     'final': ('test_choice', 'test_reason'),
 }

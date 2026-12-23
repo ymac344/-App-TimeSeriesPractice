@@ -1,5 +1,6 @@
 """Independent model cards and protocol-aware grid/randomized searches."""
 import json
+from html import escape
 import numpy as np
 from ml_lab.feature_steps import filtered_study, lag_requests
 import pandas as pd
@@ -26,6 +27,26 @@ def network_controls(locked):
     return {'hidden_layer_sizes':tuple(units),'activation':activation,'learning_rate_init':rate}
 
 
+BENCHMARKS = {
+    'mean': ('Mean', 'Predict the average training outcome for every row.'),
+    'median': ('Median', 'Predict the middle training outcome. Extreme values have less influence.'),
+    'prior': ('Class frequencies', 'Predict the most common class and use training frequencies as probabilities.'),
+    'most_frequent': ('Most frequent class', 'Always predict the most common class with 100% probability.'),
+    'stratified': ('Stratified random', 'Draw a class at random using the training class frequencies.'),
+}
+
+
+def action_with_help(label, explanation, *, download=None, **kwargs):
+    with st.container(horizontal=True, vertical_alignment='center', gap='small'):
+        if download is None:
+            clicked = st.button(label, **kwargs)
+        else:
+            clicked = st.download_button(label, download, **kwargs)
+        hint = escape(explanation)
+        st.html(f'<span title="{hint}" aria-label="{hint}" style="cursor:help;border:1px solid currentColor;border-radius:50%;padding:0 .3em;font-size:.85rem">?</span>', width='content')
+    return clicked
+
+
 def training_page(study,save_project,go_stage,plot_diagnostics):
     S=st.session_state;locked=S.final is not None
     for key,value in S.get('training_controls',{}).items():
@@ -50,6 +71,18 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
             if not include:
                 st.caption('Not included in the next comparison.')
                 continue
+            if name=='Baseline':
+                st.caption('Compare simple predictions that ignore the input features. The best score represents Baseline.')
+                selected=[]
+                for strategy in parameter_options(study['task'],name)['strategy']:
+                    title, explanation=BENCHMARKS[strategy]
+                    if st.checkbox(title, value=True, key='run_benchmark_'+strategy, disabled=locked, help=explanation):
+                        selected.append(strategy)
+                if selected:
+                    plans.append((name,{'strategy':json.dumps(selected)},'Grid search',len(selected),{},{}))
+                else:
+                    st.caption('No benchmarks selected. Baseline will be skipped.')
+                continue
             a,b=st.columns(2)
             method=a.selectbox('Search method · '+name,['Grid search','Randomized search'],key='run_search_'+name,disabled=locked,help='Grid tests every combination. Randomized search samples a limited number of combinations.')
             iterations=b.number_input('Random search candidates · '+name,1,200,10,key='run_iterations_'+name,disabled=locked or method=='Grid search',help='Maximum number of parameter combinations to sample for this model.')
@@ -64,7 +97,6 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
             tune_key='run_tune_'+name
             if tune_key in S:S[tune_key]=[key for key in S[tune_key] if key in available]
             selected=st.multiselect('Hyperparameters to tune · '+name,available,default=[key for key in available if key not in fixed],key=tune_key,disabled=locked,help='Select settings to vary during model comparison. Unselected settings stay fixed.')
-            if name=='Baseline':st.caption('The baseline has one meaningful tuning parameter: its prediction strategy.')
             if name in ('Support vector machine','Neural network (MLP)','Nearest neighbors'):
                 st.caption('Numeric scaling is usually useful for this model; configure it explicitly under Build pipeline.')
             if method=='Grid search':
@@ -91,8 +123,8 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
             plans.append((name,raw,method,int(iterations),sampling,fixed))
     label=st.text_input('Experiment label',value='Model comparison',key='run_label',disabled=locked,help='Name this set of runs so you can identify it in the results.')
     note=st.text_area('Hypothesis / what changed?',key='run_note',disabled=locked,help='Record what you changed and how you expect it to affect performance.')
-    S.training_controls={key:S[key] for key in S if key.startswith(('run_include_','run_tune_','run_values_','run_search_','run_iterations_','run_sampling_','run_nn_')) or key in ('run_label','run_note')}
-    if st.button('Train selected models',type='primary',disabled=locked):
+    S.training_controls={key:S[key] for key in S if key.startswith(('run_include_','run_benchmark_','run_tune_','run_values_','run_search_','run_iterations_','run_sampling_','run_nn_')) or key in ('run_label','run_note')}
+    if action_with_help('Train selected models','Fit the checked models and compare their scores without using the final test.',type='primary',disabled=locked):
         if not plans:st.error('Select at least one model to consider.')
         elif len(S.runs)+len(plans)>30:st.error('A study supports 30 completed model searches. Save this workflow and start another study if needed.')
         else:
@@ -113,7 +145,7 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
     st.subheader('Experiment leaderboard')
     st.caption('Selection scores use only the configured validation partition or cross-validation folds. The final test is not used to rank candidates. Training scores are in-sample.')
     dataframe(scores,hide_index=True,width='stretch')
-    st.download_button('Download experiment scores',scores.to_csv(index=False).encode(),'experiment_scores.csv','text/csv')
+    action_with_help('Download experiment scores','Save the leaderboard as a CSV file.',download=scores.to_csv(index=False).encode(),file_name='experiment_scores.csv',mime='text/csv')
     lookup={run['id']:run for run in S.runs}
     choice=st.selectbox('Inspect experiment',list(lookup),format_func=lambda key:key+' · '+lookup[key]['name']+' · '+lookup[key]['label'],key='compare_run',help='Choose a fitted candidate to review its settings, scores and diagnostics.')
     run=lookup[choice]
@@ -122,15 +154,25 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
         st.json({'selected_parameters':run['params'],'pipeline':run['config']})
         for warning in run['warnings']:st.warning(warning)
     if run.get('search_results'):
-        st.subheader('Hyperparameter search results')
-        dataframe(pd.DataFrame(run['search_results']).sort_values('Rank'),hide_index=True,width='stretch')
+        results=pd.DataFrame(run['search_results']).sort_values('Rank')
+        if run['name']=='Baseline':
+            st.subheader('Benchmark scores',help='Rank 1 is the best selection score. Ties share a rank.')
+            def benchmark_label(params):
+                strategy=json.loads(params).get('strategy',run['model_parameters']['strategy'])
+                return BENCHMARKS.get(strategy,(strategy,))[0]
+            results['Parameters']=results['Parameters'].map(benchmark_label)
+            results=results.rename(columns={'Parameters':'Benchmark','Selection score':run['cv_metric']})
+        else:
+            st.subheader('Hyperparameter search results')
+        dataframe(results,hide_index=True,width='stretch')
         st.caption(f"{run['search_method']} · {run['search_candidates']} candidate(s) · {run['evaluation']}")
     original_rows = len(study['train']) + len(study['val'])
     study = filtered_study(study, run['config'])
     if len(study['train']) + len(study['val']) != original_rows:
         st.caption(f"After exclusions · {len(study['train'])} training rows · {len(study['val'])} validation rows. Compare scores on equivalent samples.")
     if run.get('evaluation',mode)=='Cross-validation' or len(run['cv_scores'])>1:
-        plot(px.bar(pd.DataFrame({'Fold':np.arange(1,len(run['cv_scores'])+1),'Score':run['cv_scores']}),x='Fold',y='Score',title='Cross-validation '+run['cv_metric'],color_discrete_sequence=['#00868f']),width='stretch')
+        st.markdown('**Cross-validation '+run['cv_metric']+'**',help='Each bar shows one held-out fold. Large differences suggest performance depends on which rows were held out.')
+        plot(px.bar(pd.DataFrame({'Fold':np.arange(1,len(run['cv_scores'])+1),'Score':run['cv_scores']}),x='Fold',y='Score',color_discrete_sequence=['#00868f']),width='stretch')
         folds=cv_splits(study,run['folds'],run['repeats'])
         dataframe(pd.DataFrame([{'Fold':i+1,'Fitting rows':len(a),'Scoring rows':len(b)} for i,(a,b) in enumerate(folds)]),hide_index=True,width='stretch')
     validation=bool(len(study['val']))
@@ -138,7 +180,7 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
     st.subheader('Validation diagnostics' if validation else 'Training diagnostics (in-sample)')
     if not validation:st.caption('Use the cross-validation scores above for model comparison. These plots describe the final candidate fitted on all development rows, not held-out predictions.')
     plot_diagnostics(run['pipeline'],diagnostic,study['target'],study['task'])
-    if st.button('Compute '+('validation' if validation else 'training')+' permutation importance',disabled=locked):
+    if action_with_help('Compute '+('validation' if validation else 'training')+' permutation importance','Shuffle each feature in turn. Larger score drops suggest the model relies more on that feature.',disabled=locked):
         features=run['config']['numeric']+run['config']['categorical']
         estimator = run['pipeline']
         inputs = diagnostic[features]
@@ -150,4 +192,4 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
             st.caption('Importance uses the transformed columns so each lag is tested separately and observation IDs stay aligned.')
         result=permutation_importance(estimator,inputs,diagnostic[study['target']],n_repeats=3,random_state=study['seed'],scoring='neg_mean_absolute_error' if study['task']=='Regression' else 'balanced_accuracy')
         dataframe(pd.DataFrame({'Feature':features,'Mean score decrease':result.importances_mean,'SD':result.importances_std}).sort_values('Mean score decrease',ascending=False),hide_index=True,width='stretch')
-    if st.button('Continue to final test',type='primary'):go_stage(4)
+    if action_with_help('Continue to final test','Open model selection. Test scores stay hidden until you confirm and lock a model.',type='primary'):go_stage(4)

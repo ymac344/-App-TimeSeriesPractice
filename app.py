@@ -10,7 +10,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
-from ml_lab.display import dataframe, plot, summary_html
+from ml_lab.display import dataframe, plot, summary_html, show_generalization
 from sklearn.base import clone
 from sklearn.inspection import permutation_importance
 from sklearn.metrics import confusion_matrix
@@ -483,6 +483,8 @@ def plot_diagnostics(model,frame,target,task):
     if task=='Regression':
         vals=pd.DataFrame({'Actual':frame[target].to_numpy(),'Predicted':pred});vals['Residual']=vals.Actual-vals.Predicted
         a,b=st.columns(2)
+        a.markdown('**Actual vs. predicted**',help='Points near the diagonal are accurate. Points above it are overpredictions, and points below it are underpredictions.')
+        b.markdown('**Residuals**',help='Actual minus predicted. Curves suggest missed patterns. A widening spread means errors grow with predictions.')
         fig=px.scatter(vals,x='Actual',y='Predicted',opacity=.6,color_discrete_sequence=['#00868f'])
         lo=min(vals.Actual.min(),vals.Predicted.min());hi=max(vals.Actual.max(),vals.Predicted.max())
         fig.add_shape(type='line',x0=lo,x1=hi,y0=lo,y1=hi,line=dict(dash='dash',color='#f0a44b'))
@@ -490,6 +492,7 @@ def plot_diagnostics(model,frame,target,task):
     else:
         classes=list(model.classes_)
         cm=confusion_matrix(frame[target],pred,labels=classes)
+        st.markdown('**Confusion matrix**',help='Rows show actual classes and columns show predictions. Large counts off the diagonal reveal commonly confused classes.')
         plot(px.imshow(cm,x=classes,y=classes,text_auto=True,labels={'x':'Predicted','y':'Actual','color':'Rows'},color_continuous_scale='Teal'),width='stretch')
         st.caption('Accuracy measures all correct labels; balanced accuracy averages recall across classes. Macro F1 averages class-level F1 scores equally.')
         if len(classes)==2:
@@ -509,12 +512,14 @@ def final_page():
     if not S.runs:st.info('Train at least one candidate first.');return
     if S.final is None:
         choice=st.selectbox('Selected experiment',[r['id'] for r in S.runs],format_func={r['id']:f"{r['id']} · {r['name']} · {r['label']}" for r in S.runs}.__getitem__,key='test_choice',help='Choose the experiment to refit on all development rows for the final test.')
+        selected=next(r for r in S.runs if r['id']==choice)
+        show_generalization(selected)
         reasoning=st.text_area('Why this model? Record your reasoning before seeing test results.',key='test_reason',help='Record the evidence and tradeoffs behind your selection before seeing the held-out scores.')
         confirm=st.checkbox('I have finished model selection and understand this study will be frozen.',key='test_confirm',help='Confirm that the final evaluation will freeze this study and end model selection.')
         if st.button('Lock model & evaluate final test',type='primary',disabled=not confirm or not reasoning.strip()):
             try:
                 with st.spinner('Refitting selected pipeline and evaluating the final test…'):
-                    result=final_fit(study,next(r for r in S.runs if r['id']==choice));result['reasoning']=reasoning;S.final=result;S.loaded=None;S.batch_result=None
+                    result=final_fit(study,selected);result['reasoning']=reasoning;S.final=result;S.loaded=None;S.batch_result=None
                     clear_drafts(S,('explore','pipeline','train','final'))
                     invalidate_from(S,'predict')
                     complete(S,'pipeline','train','final')
@@ -525,8 +530,7 @@ def final_page():
     final=S.final
     st.success(f"Study frozen · {final['candidate']['id']} · {final['candidate']['name']}")
     st.write(final['reasoning'])
-    dataframe(pd.DataFrame([{'Model':'Selected model',**final['metrics']},{'Model':'Baseline',**final['baseline_metrics']}]),hide_index=True,width='stretch')
-    st.caption('Both models were refitted on all development rows. Differences from selection scores reflect the refit and a different sample. Repeated tuning after seeing this test would make it part of model selection.')
+    show_generalization(final['candidate'],final)
     test_ids=final.get('test_ids',study['test'])
     test=study['data'].iloc[test_ids]
     if len(test_ids)!=len(study['test']):

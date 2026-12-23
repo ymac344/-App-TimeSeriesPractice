@@ -48,6 +48,12 @@ def test_full_regression_workflow_and_lock():
     at.checkbox(key='test_confirm').check().run()
     click(at,'Lock model & evaluate final test')
     assert at.session_state['final'] is not None
+    comparison=at.dataframe[0].value.set_index('Metric')
+    run=at.session_state['runs'][2]
+    assert comparison.loc['MAE','Training']==run['train_metrics']['MAE']
+    assert comparison.loc['MAE','Validation']==run['val_metrics']['MAE']
+    assert comparison.loc['MAE','Final test']==at.session_state['final']['metrics']['MAE']
+    assert comparison.loc['MAE','Baseline test']==at.session_state['final']['baseline_metrics']['MAE']
     stage(at,3)
     assert next(b for b in at.button if b.label=='Train selected models').disabled
     stage(at,2)
@@ -287,6 +293,16 @@ def test_training_cards_random_search_and_sequential_cv():
     run=at.session_state['runs'][0]
     assert run['evaluation']=='Cross-validation' and run['search_candidates']==2
     assert len(run['cv_scores'])==3 and not run['val_metrics']
+    stage(at,4)
+    assert 'Final test' not in at.dataframe[0].value.columns
+    at.text_area(key='test_reason').set_value('Selected by fold MAE.')
+    at.checkbox(key='test_confirm').check().run()
+    click(at,'Lock model & evaluate final test')
+    comparison=at.dataframe[0].value.set_index('Metric')
+    from math import isclose
+    assert isclose(comparison.loc['MAE','Cross-validation mean'],sum(run['cv_scores'])/3)
+    assert comparison['Cross-validation mean'].count()==1
+    assert comparison.loc['MAE','Final test']==at.session_state['final']['metrics']['MAE']
 
 
 def test_progress_checks_and_changed_dataset_reset():
@@ -602,3 +618,26 @@ def test_sidebar_preserves_split_and_quick_choices_across_reopen():
     click(resumed,'Create study')
     stage(resumed,2)
     assert resumed.radio(key='cfg_builder_mode').value=='By feature'
+
+
+def test_baseline_checklist_and_saved_selection():
+    from ml_lab.sample import sample_data
+    for task, options in [('Regression',['mean','median']),
+                          ('Classification',['prior','most_frequent','stratified'])]:
+        at=uploaded_app(sample_data(120, task=task).drop(columns='category'))
+        at.selectbox(key='split_task').set_value(task)
+        click(at,'Create study')
+        stage(at,3)
+        assert all(at.checkbox(key='run_benchmark_'+option).value for option in options)
+        assert not any(s.label.endswith(' · Baseline') for s in at.selectbox)
+        select_models(at,['Baseline'])
+        if task=='Regression':
+            at.checkbox(key='run_benchmark_mean').uncheck().run()
+            stage(at,2)
+            stage(at,3)
+            assert not at.checkbox(key='run_benchmark_mean').value
+            options=options[1:]
+        click(at,'Train selected models')
+        assert at.session_state['runs'][0]['tuning_grid']=={'strategy':options}
+        assert any('Benchmark' in table.value.columns and len(table.value)==len(options)
+                   for table in at.dataframe)

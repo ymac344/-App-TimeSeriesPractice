@@ -87,3 +87,42 @@ def plot(fig, *, container=st, **kwargs):
     if fig.layout.coloraxis.colorscale:
         fig.update_coloraxes(colorbar_tickformat=".3~f")
     return container.plotly_chart(fig, **kwargs)
+
+
+def generalization_table(run, final=None):
+    """Use the original run's measurements, including only recorded fold metrics."""
+    metric = run['cv_metric']
+    cross_validation = run.get('evaluation') == 'Cross-validation' or not run['val_metrics']
+    scores = {'Training': run['train_metrics']}
+    if cross_validation:
+        scores['Cross-validation mean'] = {metric: np.mean(run['cv_scores'])}
+    else:
+        scores['Validation'] = run['val_metrics']
+    if final is not None:
+        scores['Final test'] = final['metrics']
+        scores['Baseline test'] = final['baseline_metrics']
+    table = pd.DataFrame(scores)
+    return table.loc[[metric, *table.index.drop(metric)]].rename_axis('Metric').reset_index()
+
+
+def show_generalization(run, final=None):
+    table = generalization_table(run, final)
+    metric = run['cv_metric']
+    selection = table.columns[2]
+    st.subheader('How well does the model generalize?' if final else 'Selected experiment scores',
+                 help='Compare unseen rows with training. A much worse score on unseen rows can signal overfitting.')
+    dataframe(table, hide_index=True, width='stretch')
+    if selection == 'Cross-validation mean':
+        st.caption(f'Only {metric} was scored across folds. Blank cells indicate unavailable scores.')
+    if final is None:
+        return
+    gap = final['metrics'][metric] - table.at[0, selection]
+    direction = 'lower' if metric == 'MAE' else 'higher'
+    if abs(gap) < 0.0005:
+        st.write(f'Test {metric} differs from the {selection.lower()} score by less than 0.001.')
+    else:
+        better = gap < 0 if metric == 'MAE' else gap > 0
+        change = 'better' if better else 'worse'
+        st.write(f"Test {metric} is {abs(gap):.3f} {'higher' if gap > 0 else 'lower'} than the {selection.lower()} score ({change}).")
+    benchmark = 'development mean' if metric == 'MAE' else 'development class frequencies'
+    st.caption(f'For {metric}, {direction} is better. Both test columns use models refitted on all development rows. The baseline uses the {benchmark}. Differences can reflect the refit and the new sample.')

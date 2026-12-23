@@ -60,8 +60,8 @@ Datasets are stored as Parquet; definitions and metadata use JSON; estimators us
 2. **Split & evaluation:** choose the target/task, validation-set evaluation or cross-validation, and random or sequential splitting. Reserve an untouched final test in both modes. Random splits can optionally keep entity groups separate.
 3. **Explore:** summary statistics, single-variable distributions, target-colored pairs, class-separation suggestions, and PCA/t-SNE/UMAP embeddings. All views use training rows only.
 4. **Build pipeline:** open **By feature** to set a type, missing-value rule and processing steps for each predictor. Apply the pipeline before training.
-5. **Train & compare:** each model has its own inclusion checkbox, tunable parameter selection, candidate values, and grid/randomized-search controls. Compare the resulting selection scores and best settings.
-6. **Final test:** commit one model, refit it on all development rows, and evaluate once on the reserved test. This freezes the study.
+5. **Train & compare:** Baseline lists all benchmarks for the task, checked by default. Inspect Baseline to compare their scores. Its best result enters the leaderboard. Other models have their own tuning and search controls. Compare the resulting selection scores and best settings.
+6. **Final test:** commit one model, refit it on all development rows, and evaluate once on the reserved test. This freezes the study. Compare the original training and validation scores (or the cross-validation mean) with the refitted model and a reference baseline on the test set.
 7. **Predict & monitor:** predict on new raw-input batches and inspect input drift and available outcome metrics.
 8. **Export:** generate a Google Colab-compatible Jupyter notebook. Download the activity log from **Recent activity** in the sidebar.
 

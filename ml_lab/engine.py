@@ -219,7 +219,7 @@ def make_pipeline(cfg, task, name, params, seed):
     leaf = params.get('leaf',3)
     regression = task == 'Regression'
     constructors = {
-        'Baseline': lambda: DummyRegressor(strategy='mean') if regression else DummyClassifier(strategy='prior'),
+        'Baseline': lambda: DummyRegressor(strategy='mean') if regression else DummyClassifier(strategy='prior',random_state=seed),
         'Linear / logistic':lambda: Ridge(alpha=params.get('alpha',1.0)) if regression else LogisticRegression(C=1/params.get('alpha',1.0),max_iter=1500,random_state=seed),
         'Decision tree':lambda: (DecisionTreeRegressor if regression else DecisionTreeClassifier)(max_depth=depth,min_samples_leaf=leaf,random_state=seed),
         'Random forest':lambda: (RandomForestRegressor if regression else RandomForestClassifier)(n_estimators=n,max_depth=depth,min_samples_leaf=leaf,random_state=seed,n_jobs=1),
