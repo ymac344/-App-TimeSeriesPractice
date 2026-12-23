@@ -522,9 +522,9 @@ def final_page():
         choice=st.selectbox('Selected experiment',[r['id'] for r in S.runs],format_func={r['id']:f"{r['id']} · {r['name']} · {r['label']}" for r in S.runs}.__getitem__,key='test_choice',help='Choose the experiment to refit on all development rows for the final test.')
         selected=next(r for r in S.runs if r['id']==choice)
         show_generalization(selected)
-        reasoning=st.text_area('Why this model? Record your reasoning before seeing test results.',key='test_reason',help='Record the evidence and tradeoffs behind your selection before seeing the held-out scores.')
+        reasoning=st.text_area('Why this model? (optional)',key='test_reason',help='Record the evidence and tradeoffs behind your selection before seeing the held-out scores.')
         confirm=st.checkbox('I have finished model selection and understand this study will be frozen.',key='test_confirm',help='Confirm that the final evaluation will freeze this study and end model selection.')
-        if st.button('Lock model & evaluate final test',type='primary',disabled=not confirm or not reasoning.strip()):
+        if st.button('Lock model & evaluate final test',type='primary',disabled=not confirm):
             try:
                 with st.spinner('Refitting selected pipeline and evaluating the final test…'):
                     result=final_fit(study,selected);result['reasoning']=reasoning;S.final=result;S.loaded=None;S.batch_result=None
@@ -537,7 +537,7 @@ def final_page():
         return
     final=S.final
     st.success(f"Study frozen · {final['candidate']['id']} · {final['candidate']['name']}")
-    st.write(final['reasoning'])
+    if final['reasoning'].strip():st.write(final['reasoning'])
     show_generalization(final['candidate'],final)
     test_ids=final.get('test_ids',study['test'])
     test=study['data'].iloc[test_ids]

@@ -299,9 +299,13 @@ def test_training_cards_random_search_and_sequential_cv():
     assert len(run['cv_scores'])==3 and not run['val_metrics']
     stage(at,4)
     assert 'Final test' not in at.dataframe[0].value.columns
-    at.text_area(key='test_reason').set_value('Selected by fold MAE.')
+    assert not at.text_area(key='test_reason').value
+    lock_label='Lock model & evaluate final test'
+    assert next(b for b in at.button if b.label==lock_label).disabled
     at.checkbox(key='test_confirm').check().run()
-    click(at,'Lock model & evaluate final test')
+    assert not next(b for b in at.button if b.label==lock_label).disabled
+    click(at,lock_label)
+    assert at.session_state['final']['reasoning']==''
     comparison=at.dataframe[0].value.set_index('Metric')
     from math import isclose
     assert isclose(comparison.loc['MAE','Cross-validation mean'],sum(run['cv_scores'])/3)

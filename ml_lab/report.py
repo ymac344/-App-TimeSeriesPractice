@@ -294,7 +294,7 @@ def report(project, state, settings, raw, processed, images, activity):
     if final:
         sheet(
             "Final test",
-            "Committed run " + final["candidate"]["id"] + " · " + final.get("reasoning", ""),
+            " · ".join(filter(None, ("Committed run " + final["candidate"]["id"], final.get("reasoning", "").strip()))),
             generalization_table(final["candidate"], final),
         )
     batch = state.get("batch_result")
