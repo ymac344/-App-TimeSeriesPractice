@@ -28,7 +28,7 @@ from ml_lab.eda import (numeric_predictors, pair_scatter, rank_class_pairs,
                         compute_embedding, embedding_scatter)
 
 ROOT=Path(__file__).parent
-st.set_page_config(page_title='ModelPracticum',page_icon='🔬',layout='wide')
+st.set_page_config(page_title='ModelPractice',page_icon='🔬',layout='wide')
 st.markdown('''<style>
 .block-container {padding-top:2rem;max-width:1420px;}
 h1 {letter-spacing:-.04em;} h2 {letter-spacing:-.02em;}
@@ -97,7 +97,7 @@ if S.get('_restored_seal'):
     st.info('This study’s final test was already revealed. Its committed workflow was restored to preserve the test lock; earlier snapshots remain in the repository.')
 
 st.markdown('''<div class="hero">
-<h1>ModelPracticum</h1><p>Train, evaluate, and predict with ML models.</p></div>''',unsafe_allow_html=True)
+<h1>ModelPractice</h1><p>Train, evaluate, and predict with ML models.</p></div>''',unsafe_allow_html=True)
 
 
 def dataset_page():

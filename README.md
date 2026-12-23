@@ -1,4 +1,4 @@
-# ModelPracticum
+# ModelPractice
 
 A hands-on machine learning studio for students and instructors. Upload a CSV or Excel file, build a preprocessing pipeline, compare regression or classification models, and evaluate the selected model on a held-out test set. Export the experiment as a notebook for Google Colab.
 

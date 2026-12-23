@@ -29,7 +29,7 @@ from unittest.mock import patch
 import streamlit as st
 upload=io.BytesIO(st.session_state['bundle']);upload.name='model.zip'
 def uploader(label, **kwargs):
-    if label=='Model bundle from ModelPracticum':return upload
+    if label=='Model bundle from ModelPractice':return upload
     if label=='Prediction batch':
         batch=io.BytesIO(st.session_state['batch']);batch.name='batch.csv';return batch
     return None

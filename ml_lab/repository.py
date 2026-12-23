@@ -29,7 +29,7 @@ def repository_root():
     if configured:
         return Path(configured).expanduser().resolve()
     if SESSION_DIRECTORY not in st.session_state:
-        st.session_state[SESSION_DIRECTORY] = tempfile.TemporaryDirectory(prefix="modelpracticum-")
+        st.session_state[SESSION_DIRECTORY] = tempfile.TemporaryDirectory(prefix="modelpractice-")
     return Path(st.session_state[SESSION_DIRECTORY].name)
 
 

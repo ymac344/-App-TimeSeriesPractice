@@ -1,4 +1,4 @@
-"""ModelPracticum project chooser and local repository browser."""
+"""ModelPractice project chooser and local repository browser."""
 from html import escape
 import streamlit as st
 from ml_lab import repository as repo
@@ -37,7 +37,7 @@ def activate_project(meta,state=None):
 
 
 def repository_page():
-    st.header('Welcome to ModelPracticum')
+    st.header('Welcome to ModelPractice')
     new_tab,existing_tab=st.tabs(['New project','Existing project'])
     with new_tab:
         new_project_panel()
@@ -60,7 +60,7 @@ def new_project_panel():
     if S.get('study') and not S.get('project'):
         if st.button('Save existing session as a project'):
             try:
-                S.project=repo.create_project(name or 'Recovered ModelPracticum session',description)
+                S.project=repo.create_project(name or 'Recovered ModelPractice session',description)
                 if save_project('Recovered existing session'):
                     S['_next_stage']='3 · Explore';st.rerun()
             except (ValueError,OSError) as error:st.error(str(error))
@@ -75,7 +75,7 @@ def existing_project_panel():
             S['_next_stage']='3 · Explore' if S.get('study') else '1 · Dataset selection';st.rerun()
     projects=repo.list_projects()
     st.subheader('Choose a saved project')
-    if not projects:st.info('No saved ModelPracticum projects yet.')
+    if not projects:st.info('No saved ModelPractice projects yet.')
     else:
         by_id={p['id']:p for p in projects}
         selected=st.selectbox('Saved project',list(by_id),format_func=lambda key:by_id[key]['name']+' · '+by_id[key]['updated_utc'][:19]+' · '+key[:8],key='project_selected')
