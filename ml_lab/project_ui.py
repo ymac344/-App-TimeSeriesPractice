@@ -6,7 +6,7 @@ from ml_lab.progress import complete
 
 STATE_KEYS = ('study','runs','final','config','loaded','batch_result','study_number','source_data','selected_data','selected_source',
               'graph_draft','graph_schemas','graph_preview','generated_pipeline','graph_preview_pipeline',
-              'eda_embeddings','eda_pair_ranking','completed_steps','training_controls')
+              'eda_embeddings','eda_pair_ranking','completed_steps','training_controls','draft_controls','pending_edits','review_steps')
 
 
 def save_project(reason='Saved manually'):
@@ -15,6 +15,7 @@ def save_project(reason='Saved manually'):
     try:
         state={key:S[key] for key in STATE_KEYS if key in S}
         snapshot=repo.save_snapshot(S.project['id'],state,reason)
+        S.pop('_draft_dirty',None)
         S.project={**S.project,'latest_snapshot':snapshot['id'],'updated_utc':snapshot['created_utc']}
         S.project_last_save=snapshot['created_utc'];S.project_save_error=None
         return True

@@ -35,7 +35,7 @@ Attach observed outcomes individually or upload a CSV with `prediction_id` and `
 
 ## Projects and repository
 
-The welcome screen offers **New project** and **Existing project** tabs, matching Explore; each tab shows only its relevant controls. A project contains its imported dataset, split/evaluation plan, missing-value rules, graph drafts, generated sklearn pipelines, fitted previews, EDA results, model searches, and final model. Meaningful actions save new workflow snapshots automatically; **Save workflow now** creates a manual snapshot. Unsubmitted widget edits are not workflow objects and should be applied before leaving a screen.
+The welcome screen offers **New project** and **Existing project** tabs, matching Explore; each tab shows only its relevant controls. A project contains its imported dataset, split/evaluation plan, missing-value rules, graph drafts, generated sklearn pipelines, fitted previews, EDA results, model searches, and final model. Meaningful actions save new workflow snapshots automatically; **Save workflow now** creates a manual snapshot. Switching screens saves edited settings as drafts. Apply a pipeline or create a study explicitly to use those changes. Final-test consent resets when you leave that screen. On Streamlit Community Cloud, drafts share the temporary lifetime of the session.
 
 For persistent single-user storage, launch with `./run_local.sh` or set `ML_LAB_PROJECTS_DIR` to a private directory. The launcher defaults to `projects/` beside `app.py`, excluded from Git. Direct Streamlit launches default to temporary storage. The repository shows the selected project's full folder path.
 
@@ -65,7 +65,7 @@ Datasets are stored as Parquet; definitions and metadata use JSON; estimators us
 7. **Predict & monitor:** predict on new raw-input batches and inspect input drift and available outcome metrics.
 8. **Export:** generate a Google Colab-compatible Jupyter notebook. Download the activity log from **Recent activity** in the sidebar.
 
-Workflow navigation shows a checkmark after a step is completed. Dataset selection and split creation mark their respective steps; **Continue to pipeline** completes exploration; generating/applying a pipeline and successful model training complete those stages. Successful final evaluation and batch prediction mark the remaining stages. The final Export step downloads a notebook. Reopen a saved project to continue using its finalized model. Progress is stored with each workflow.
+Workflow navigation shows ✓ for completed steps and ↻ for a draft or a completed step that needs review after an upstream change. Undoing a draft restores prior checkmarks. Applying a change leaves affected steps marked until you complete them again. Dataset selection and split creation mark their respective steps; **Continue to pipeline** completes exploration; generating/applying a pipeline and successful model training complete those stages. Successful final evaluation and batch prediction mark the remaining stages. The final Export step downloads a notebook. Reopen a saved project to continue using its finalized model. Progress is stored with each workflow.
 
 Selecting a changed dataset saves the prior workflow, clears the active study and its downstream objects, and restarts progress after Dataset selection. Resplitting also resets downstream progress. Changing missing-value rules preserves valid partition membership but invalidates exploration and subsequent progress. Pipeline edits invalidate subsequent completion without deleting earlier experiment records.
 

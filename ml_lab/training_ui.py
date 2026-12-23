@@ -9,7 +9,7 @@ from ml_lab.display import dataframe, plot
 from sklearn.inspection import permutation_importance
 from ml_lab.engine import MODEL_NAMES, make_pipeline, score_table, cv_splits
 from ml_lab.search import parameter_options, parameter_specs, train_search
-from ml_lab.progress import complete
+from ml_lab.progress import complete, invalidate_from
 
 
 def network_controls(locked):
@@ -103,6 +103,8 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
                     if any(not isinstance(values,list) or not values for values in grid.values()):raise ValueError('Candidate values must be nonempty JSON lists.')
                     with st.spinner(name+' · '+method):run=train_search(study,S.config,name,grid,method,iterations,sampling,fixed)
                     run.update(id=f'R{len(S.runs)+1:02d}',label=label,note=note)
+                    S.pending_edits.pop('train',None)
+                    invalidate_from(S,'final')
                     S.runs.append(run);complete(S,'pipeline','train');save_project('Trained '+name+' with '+method)
                 except Exception as error:st.error(name+': '+str(error))
                 bar.progress((i+1)/len(plans),text=f'Completed {i+1}/{len(plans)} model searches')

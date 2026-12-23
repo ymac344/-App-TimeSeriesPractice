@@ -8,16 +8,22 @@ STAGES=[label for _,label in WORKFLOW]
 
 
 def complete(state,*steps):
+    state['review_steps']=[k for k in state.get('review_steps',[]) if k not in steps]
     done=set(state.get('completed_steps',[]));done.update(steps)
     state['completed_steps']=[key for key,_ in WORKFLOW if key in done]
 
 
 def invalidate_from(state,step):
     order=[key for key,_ in WORKFLOW];cut=order.index(step)
+    stale=set(state.get('review_steps',[])) | set(state.get('completed_steps',[])).intersection(order[cut:])
+    state['review_steps']=[key for key in order if key in stale]
     state['completed_steps']=[key for key in state.get('completed_steps',[]) if key in order[:cut]]
 
 
 def reset_dataset(state):
+    invalidate_from(state,'split')
+    for key in ('draft_controls','pending_edits','_last_controls','_draft_dirty'):
+        state.pop(key,None)
     for key,value in {'study':None,'runs':[],'final':None,'config':None,'loaded':None,'batch_result':None,'source_data':None}.items():state[key]=value
     for key in list(state):
         if key.startswith(('cfg_','run_','compare_','test_','pred_','artifact_','eda_','missing_','graph_','generated_','split_')) or key in ('_restored_seal','training_controls'):del state[key]

@@ -41,6 +41,11 @@ def test_full_regression_workflow_and_lock():
     at.selectbox[0].set_value('R03').run()
     at.text_area[0].set_value('Lower validation MAE with a justified interaction.').run()
     at.checkbox[0].check().run()
+    stage(at,3)
+    stage(at,4)
+    assert not at.checkbox(key='test_confirm').value
+    assert at.selectbox(key='test_choice').value=='R03'
+    at.checkbox(key='test_confirm').check().run()
     click(at,'Lock model & evaluate final test')
     assert at.session_state['final'] is not None
     stage(at,3)
@@ -528,7 +533,11 @@ def test_lag_matching_editor_checks_sku_and_store():
     match = at.multiselect(key="cfg_lag_match_1")
     assert set(match.options)=={"sku","store","price"}
     match.set_value(["sku"]).run()
-    at.checkbox(key="cfg_lag_3_use").check().run()
+    at.checkbox(key="cfg_lag_3_use").check()
+    stage(at,1)
+    stage(at,2)
+    assert at.checkbox(key="cfg_lag_3_use").value
+    assert at.multiselect(key="cfg_lag_match_1").value==["sku"]
     next(b for b in at.button if b.label=="Apply pipeline").click().run()
     assert any("duplicate combinations" in e.value for e in at.error)
     at.multiselect(key="cfg_lag_match_1").set_value(["sku","store"]).run()
@@ -538,3 +547,58 @@ def test_lag_matching_editor_checks_sku_and_store():
     click(resumed,"Open selected project")
     stage(resumed,2)
     assert resumed.multiselect(key="cfg_lag_match_1").value == ["sku","store"]
+
+
+def test_sidebar_saves_pipeline_draft_and_tracks_review_until_retrained():
+    from ml_lab.sample import sample_data
+    from ml_lab.repository import load_snapshot
+    at=uploaded_app(sample_data(120).drop(columns='category'))
+    click(at,'Create study')
+    click(at,'Continue to pipeline')
+    click(at,'Apply pipeline')
+    stage(at,3)
+    select_models(at,['Baseline'])
+    click(at,'Train selected models')
+    stage(at,2)
+    assert '5 · Train & compare ✓' in at.sidebar.radio[0].options
+    key='cfg_feature_0_include'
+    at.checkbox(key=key).uncheck().run()
+    assert '5 · Train & compare ↻' in at.sidebar.radio[0].options
+    stage(at,1)
+    _,snapshot=load_snapshot(at.session_state['project']['id'])
+    assert snapshot['draft_controls']['pipeline'][key] is False
+    assert snapshot['config']==snapshot['runs'][0]['config']
+    stage(at,2)
+    assert not at.checkbox(key=key).value
+    at.checkbox(key=key).check().run()
+    assert '5 · Train & compare ✓' in at.sidebar.radio[0].options
+    at.checkbox(key=key).uncheck().run()
+    click(at,'Apply pipeline')
+    assert '4 · Build pipeline ✓' in at.sidebar.radio[0].options
+    assert '5 · Train & compare ↻' in at.sidebar.radio[0].options
+    stage(at,3)
+    click(at,'Train selected models')
+    assert '5 · Train & compare ✓' in at.sidebar.radio[0].options
+
+
+def test_sidebar_preserves_split_and_quick_choices_across_reopen():
+    from ml_lab.sample import sample_data
+    from ml_lab.progress import STAGES
+    at=uploaded_app(sample_data(120))
+    at.checkbox(key='split_dedup').check().run()
+    stage(at,0)
+    at.sidebar.radio[0].set_value(STAGES[2]).run()
+    assert at.checkbox(key='split_dedup').value
+    click(at,'Create study')
+    stage(at,2)
+    use_quick(at)
+    at.checkbox(key='cfg_quick_indicator').check().run()
+    stage(at,1)
+    resumed=AppTest.from_file(str(APP),default_timeout=120).run()
+    click(resumed,'Open selected project')
+    stage(resumed,2)
+    assert resumed.checkbox(key='cfg_quick_indicator').value
+    resumed.sidebar.radio[0].set_value(STAGES[2]).run()
+    click(resumed,'Create study')
+    stage(resumed,2)
+    assert resumed.radio(key='cfg_builder_mode').value=='By feature'

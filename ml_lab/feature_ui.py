@@ -370,7 +370,9 @@ def feature_editor(study, save_project, go_stage):
         state.cfg_unfilled = preview.columns[preview.isna().any()].tolist()
         if apply:
             state.config = cfg
-            invalidate_from(state, "train")
+            state.pending_edits.pop("pipeline", None)
+            if changed:
+                invalidate_from(state, "train")
             complete(state, "pipeline")
             message = "Applied feature settings and formulas"
             if lag_scores:

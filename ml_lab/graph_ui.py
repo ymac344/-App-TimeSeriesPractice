@@ -74,11 +74,19 @@ def graph_builder(study,save_project,validate_config):
     choices=['input']+list(nodes)
     display=lambda key:'Original features' if key=='input' else nodes[key].get('label',key)+' · '+key
     selected=st.selectbox('Select a node',choices,index=None,placeholder='Choose a node to work on',format_func=display,key='graph_selected_node',disabled=locked,help='Choose the input or intermediate result you want to work with.')
+    def reset_graph_controls():
+        for choices in (S.draft_controls, S.pending_edits):
+            settings=choices.get('pipeline',{})
+            for key in list(settings):
+                if key.startswith('graph_'):del settings[key]
+            if not settings:choices.pop('pipeline',None)
+
     def commit(draft,message):
         validate_graph(draft)
         S.graph_draft=draft;S.graph_schemas={'input':source}
         for key in list(S):
             if key.startswith(('graph_action','graph_param_','graph_selected_node','graph_copies','graph_transform','graph_merge','graph_rename')):del S[key]
+        reset_graph_controls()
         invalidate_from(S,'pipeline');save_project(message);st.rerun()
     def add_node(draft,operation,parents,params,label,numbered=False):
         used={n.get('label') for n in draft['nodes']};base=label;number=2
@@ -110,9 +118,9 @@ def graph_builder(study,save_project,validate_config):
                 except Exception as error:st.error('Could not inspect this node: '+str(error))
             if columns is not None:
                 operation='Select columns' if action=='Filter columns' else st.selectbox('Transformation',[op for op in OPERATIONS if op not in ('Copy branch','Select columns','Merge branches','No transformation')],key='graph_transform_'+selected,disabled=locked,help='Select an operation to apply to the chosen branch.')
-                with st.form('graph_action_form_'+selected+'_'+operation):
+                with st.container(border=True):
                     params=parameter_editor(operation,{},columns,'graph_param_'+selected+'_'+operation)
-                    submit=st.form_submit_button('Add filtered node' if action=='Filter columns' else 'Add transformation',disabled=locked,type='primary')
+                    submit=st.button('Add filtered node' if action=='Filter columns' else 'Add transformation',disabled=locked,type='primary')
                 if submit:
                     try:
                         label=f"Select {len(params['columns'])} columns" if action=='Filter columns' else operation
@@ -164,8 +172,10 @@ def graph_builder(study,save_project,validate_config):
             preview=fitted.fit_transform(study['data'].iloc[study['train']])
             S.generated_pipeline=pipeline;S.graph_preview_pipeline=fitted;S.graph_schemas=fitted.named_steps['features'].schemas_
             S.graph_preview={'data':preview.head(30),'rows':len(preview),'columns':len(preview.columns),'graph':copy.deepcopy(draft)}
+            if config!=S.config:invalidate_from(S,'train')
             S.config=config;S.graph_draft=draft
-            invalidate_from(S,'train');complete(S,'pipeline')
+            S.pending_edits.pop('pipeline',None)
+            complete(S,'pipeline')
             save_project('Scikit-learn pipeline generated')
             st.success('Pipeline generated and applied to future experiments. Its fitted preview uses training rows only.')
         except Exception as error:st.error('Could not generate pipeline: '+str(error))
@@ -190,6 +200,7 @@ def graph_builder(study,save_project,validate_config):
                 S.graph_draft=imported;S.graph_schemas={'input':source}
                 for key in list(S):
                     if key.startswith('graph_') and key not in ('graph_draft','graph_schemas'):del S[key]
+                reset_graph_controls()
                 invalidate_from(S,'pipeline');save_project('Graph definition imported');st.rerun()
             except (ValueError,KeyError,TypeError) as error:st.error(str(error))
 

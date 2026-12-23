@@ -23,6 +23,7 @@ from ml_lab.feature_ui import feature_editor
 from ml_lab.training_ui import training_page
 from ml_lab.export_ui import export_page
 from ml_lab.monitoring import distribution_report, performance_comparison, show_monitoring
+from ml_lab.drafts import sync_controls, remember_controls, review_steps, clear_drafts
 from ml_lab.progress import WORKFLOW, STAGES, complete, invalidate_from, reset_dataset, inferred_progress
 from ml_lab.project_ui import repository_page, save_project, activity_panel
 from ml_lab.missing import replace_markers, apply_study_markers
@@ -52,8 +53,11 @@ if 'completed_steps' not in S:S.completed_steps=inferred_progress(S)
 if '_next_stage' in S:S['stage']=S.pop('_next_stage')
 else:S['stage']=S.get('stage',STAGES[0])
 if S['stage']=='8 · Export & load':S['stage']='8 · Export'
-progress_before=tuple(S.completed_steps)
 if S.project is None:S['stage']=STAGES[0]
+
+sync_controls(S,S.stage,save_project)
+review=review_steps(S)
+progress_before=(tuple(S.completed_steps),review)
 
 def go_stage(i,reason=None):
     if i==2:complete(S,'explore')
@@ -75,7 +79,10 @@ def download_csv(label,df,name):st.download_button(label,csv_bytes(df),name,'tex
 def clear_study(study,label):
     S.study=study;S.study['source']=label;S.study.setdefault('study_id',uuid.uuid4().hex);S.study_number+=1;S.runs=[];S.final=None;S.loaded=None;S.batch_result=None
     S.config=default_config(study)
-    S.completed_steps=['project','dataset','split']
+    invalidate_from(S,'explore')
+    S.pending_edits.pop('split',None)
+    complete(S,'split')
+    clear_drafts(S,('explore','pipeline','train','final'))
     S.pop('_restored_seal',None)
     S.pop('training_controls',None)
     for k in list(S):
@@ -84,9 +91,11 @@ def clear_study(study,label):
 with st.sidebar:
     st.markdown('### ML Workflow Practice')
     st.caption('Your data · Your prediction problem')
-    workflow_labels={label:label+(' ✓' if key in S.completed_steps else '') for key,label in WORKFLOW}
-    stage=st.radio('Modeling workflow',STAGES if S.project else [STAGES[0]],format_func=workflow_labels.__getitem__,key='stage',help='Choose a stage to work on. Check marks indicate completed stages.')
+    workflow_labels={label:label+(' ↻' if key in review else ' ✓' if key in S.completed_steps else '') for key,label in WORKFLOW}
+    stage=st.radio('Modeling workflow',STAGES if S.project else [STAGES[0]],format_func=workflow_labels.__getitem__,key='stage',help='Choose a stage to work on. ✓ means complete. ↻ means review after a change.')
     if S.project:
+        if review:st.caption('↻ Needs review after changes')
+        if S.pending_edits:st.caption('Drafts autosave when you switch screens. Confirm changes on each screen to use them.')
         st.caption('Project: '+S.project['name'])
         if st.button('Save workflow now'):
             if save_project('Manual workflow snapshot'):st.success('Saved to disk.')
@@ -149,24 +158,24 @@ def split_page():
     strategy=st.radio('Row split strategy',['Random','Sequential'],horizontal=True,key='split_strategy',help='Random shuffles rows. Sequential preserves their order, so sort by time first for chronological evaluation.')
     if strategy=='Sequential':st.info('Rows are used in their existing order: earliest rows for training, later rows for validation (if selected), and the last rows for the final test. Cross-validation uses expanding training windows. Sort your dataset into the intended order before uploading.')
     if S.study:st.info('Creating a new study clears active experiments. Prior workflows remain in the project repository. A previously viewed test set is not unseen again.')
-    with st.form('study_form'):
+    with st.container(border=True):
         cols=list(df.columns)
-        target=st.selectbox('Target column',cols,index=len(cols)-1,help='Choose the outcome you want the model to predict.')
-        task=st.selectbox('Prediction task',['Regression','Classification'],index=0,help='Regression predicts a quantity. Classification predicts a category, including numeric class codes.')
-        group=st.selectbox('Group identifier (optional, random splits only)',[None]+cols,format_func=lambda c:'None' if c is None else c,disabled=strategy=='Sequential',help='Keep all rows for each entity together so the same entity cannot appear on both sides of a split.')
+        target=st.selectbox('Target column',cols,index=len(cols)-1,key='split_target',help='Choose the outcome you want the model to predict.')
+        task=st.selectbox('Prediction task',['Regression','Classification'],index=0,key='split_task',help='Regression predicts a quantity. Classification predicts a category, including numeric class codes.')
+        group=st.selectbox('Group identifier (optional, random splits only)',[None]+cols,format_func=lambda c:'None' if c is None else c,disabled=strategy=='Sequential',key='split_group',help='Keep all rows for each entity together so the same entity cannot appear on both sides of a split.')
         a,b,c=st.columns(3)
-        val=a.slider('Validation %',10,30,20,5,help='Percentage of rows reserved for comparing models before the final test.') if evaluation=='Validation set' else 0
-        test=b.slider('Final test %',10,30,20,5,help='Percentage of rows set aside for one evaluation after model selection.')
-        seed=c.number_input('Random seed',0,999999,42,help='Reuse the same seed and data to reproduce random splits.')
+        val=a.slider('Validation %',10,30,20,5,key='split_val',help='Percentage of rows reserved for comparing models before the final test.') if evaluation=='Validation set' else 0
+        test=b.slider('Final test %',10,30,20,5,key='split_test',help='Percentage of rows set aside for one evaluation after model selection.')
+        seed=c.number_input('Random seed',0,999999,42,key='split_seed',help='Reuse the same seed and data to reproduce random splits.')
         folds=5;repeats=1
         if evaluation=='Cross-validation':
             a,b=st.columns(2)
-            folds=a.selectbox('Cross-validation folds',[3,5,10],index=1,help='Number of partitions used to evaluate each candidate. More folds require more model fits.')
-            repeats=b.selectbox('Cross-validation repeats',[1,2,3],disabled=strategy=='Sequential',help='Repeat the fold assignments with different random splits to check stability.')
+            folds=a.selectbox('Cross-validation folds',[3,5,10],index=1,key='split_folds',help='Number of partitions used to evaluate each candidate. More folds require more model fits.')
+            repeats=b.selectbox('Cross-validation repeats',[1,2,3],disabled=strategy=='Sequential',key='split_repeats',help='Repeat the fold assignments with different random splits to check stability.')
             st.caption('Classification random folds are stratified. Entity groups remain separate in grouped folds. Sequential folds always fit earlier rows and score later rows; repeats are not used for grouped or sequential folds.')
-        dedup=st.checkbox('Remove exact duplicate rows before splitting',value=False,help='Keep only the first occurrence of each identical row before splitting.')
+        dedup=st.checkbox('Remove exact duplicate rows before splitting',value=False,key='split_dedup',help='Keep only the first occurrence of each identical row before splitting.')
         st.caption('Rows without target labels are excluded. Preprocessing is fitted only within each training partition. In cross-validation mode, all non-test rows form the development sample; there is no separate validation partition.')
-        submit=st.form_submit_button('Create study',type='primary')
+        submit=st.button('Create study',type='primary')
     if submit:
         try:
             study=split_study(df,target,task,test/100,val/100,int(seed),group if strategy=='Random' else None,dedup,evaluation,strategy,folds,repeats)
@@ -190,7 +199,7 @@ def embedding_panel(study):
     method=st.selectbox('Embedding method',['PCA','t-SNE','UMAP'],key='eda_embedding_method',help='PCA uses linear projections. t-SNE and UMAP emphasize nearby observations.')
     cap=min(2000,len(study['train']))
     max_rows=st.number_input('Maximum plotted training rows',min_value=4,max_value=cap,value=min(1000,cap),step=1,key='eda_embedding_rows',help='Larger training sets are randomly sampled without using labels. The seed controls sampling and the embedding. The 2,000-row cap keeps nonlinear methods responsive.')
-    with st.form('eda_embedding_form_'+method):
+    with st.container(border=True):
         features=st.multiselect('Embedding predictors',available,default=available,key='eda_embedding_features_'+method,help='Choose the numeric columns used to position each point in the plot.')
         a,b=st.columns(2)
         standardize=a.checkbox('Standardize predictors',value=True,key='eda_embedding_scale_'+method,help='Center and scale each predictor after median imputation so differing units do not dominate distances.')
@@ -221,7 +230,7 @@ def embedding_panel(study):
             epochs=b.number_input('UMAP epochs (0 = auto)',0,2000,0,50,key='eda_umap_epochs',help='Number of optimization passes. Zero lets UMAP choose.')
             rate=c.number_input('UMAP learning rate',.01,100.,1.,.1,format='%.3f',key='eda_umap_rate',help='Controls the initial size of each update to point positions.')
             params={'n_neighbors':int(neighbors),'min_dist':distance,'spread':spread,'metric':metric,'n_epochs':int(epochs) or None,'learning_rate':rate}
-        submit=st.form_submit_button('Compute embedding',type='primary')
+        submit=st.button('Compute embedding',type='primary')
     settings={'standardize':standardize,'seed':int(seed),'max_rows':int(max_rows),'parameters':params}
     signature={'features':features,'method':method,'settings':settings}
     if submit:
@@ -255,10 +264,10 @@ def missing_values_panel(study):
         st.caption('Treat values such as -999, unknown, or ? as missing. Enter one marker per line. Text matching is case-sensitive and ignores surrounding whitespace; numeric columns also match equivalent numbers (for example -999 and -999.0). Global and column-specific rules are combined.')
         scope=st.selectbox('Apply markers to',[None]+list(study['data'].columns),format_func=lambda c:'All columns' if c is None else c,key='missing_scope',disabled=locked,help='Apply these missing-value codes to one column or across the dataset.')
         current=rules.get('all',[]) if scope is None else rules.get('columns',{}).get(scope,[])
-        with st.form('missing_markers_form'):
+        with st.container(border=True):
             text=st.text_area('Missing-value markers (one per line)',value='\n'.join(current),key='missing_editor_'+repr(scope),placeholder='-999\nunknown\n?',disabled=locked,help='Enter one value per line to treat as missing, such as -999. Clear the field to remove these rules.')
             st.caption('Applying changes clears experiments, loaded models, and cached EDA results. Existing partition membership is preserved. Rows whose target becomes missing are removed; group identifiers must remain complete. Clear this field and apply to remove the rules for this scope.')
-            submit=st.form_submit_button('Apply missing-value markers',disabled=locked)
+            submit=st.button('Apply missing-value markers',disabled=locked)
         if locked:st.info('Missing-value rules are frozen after final test evaluation. Create a new study to change them.')
         proposed=copy.deepcopy(rules)
         markers=list(dict.fromkeys(line.strip() for line in text.splitlines() if line.strip()))
@@ -282,6 +291,8 @@ def missing_values_panel(study):
                 S.runs=[];S.final=None;S.loaded=None;S.batch_result=None
                 for key in list(S):
                     if key.startswith(('eda_','cfg_','run_','compare_','test_','pred_','artifact_','graph_preview','graph_schemas','generated_')):del S[key]
+                clear_drafts(S,('explore','pipeline','train','final'))
+                S.pop('training_controls',None)
                 invalidate_from(S,'explore')
                 save_project('Missing-value markers applied')
                 st.rerun()
@@ -420,28 +431,35 @@ def pipeline_page():
     numeric=a.multiselect('Numeric predictors',options,default=cfg['numeric'],key='cfg_numeric',disabled=locked,help='Choose measurements to process as numbers. Exclude identifiers and information unavailable at prediction time.')
     categorical=b.multiselect('Categorical predictors',options,default=cfg['categorical'],key='cfg_categorical',disabled=locked,help='Choose columns whose values identify groups or labels.')
     st.caption('Choose only inputs available when making a prediction. Exclude identifiers, other outcomes, and columns that reveal the target. Column types are initial suggestions; adjust them for your data.')
-    with st.form('pipeline_form'):
+    with st.container(border=True):
         a,b,c=st.columns(3)
-        imputation=a.selectbox('Numeric missing values',['None','median','mean','constant'],index=['None','median','mean','constant'].index(cfg['imputation']),disabled=locked,help='Fill missing numbers with a training statistic or zero. None keeps gaps.')
-        catimp=b.selectbox('Categorical missing values',['None','most_frequent','constant'],index=['None','most_frequent','constant'].index(cfg['categorical_imputation']),disabled=locked,help='Replace gaps with the most frequent category or a separate missing label.')
-        scaling=c.selectbox('Scaling',['None','Standard','Min–max'],index=['None','Standard','Min–max'].index(cfg['scaling']),disabled=locked,help='Standard centers at zero with unit variance. Min–max maps the fitted range to zero through one.')
-        encoding=st.selectbox('Categorical encoding',['None','One-hot'],index=['None','One-hot'].index(cfg.get('encoding','One-hot')),disabled=locked,help='One-hot creates a binary column for each category. Most models require numeric input.')
-        convert=st.checkbox('Convert predictor types and normalize invalid values',value=cfg.get('convert_types',True),disabled=locked,help='Convert numeric text into numbers and treat invalid or infinite values as missing.')
+        imputation=a.selectbox('Numeric missing values',['None','median','mean','constant'],index=['None','median','mean','constant'].index(cfg['imputation']),key='cfg_quick_imputation',disabled=locked,help='Fill missing numbers with a training statistic or zero. None keeps gaps.')
+        catimp=b.selectbox('Categorical missing values',['None','most_frequent','constant'],index=['None','most_frequent','constant'].index(cfg['categorical_imputation']),key='cfg_quick_catimp',disabled=locked,help='Replace gaps with the most frequent category or a separate missing label.')
+        scaling=c.selectbox('Scaling',['None','Standard','Min–max'],index=['None','Standard','Min–max'].index(cfg['scaling']),key='cfg_quick_scaling',disabled=locked,help='Standard centers at zero with unit variance. Min–max maps the fitted range to zero through one.')
+        encoding=st.selectbox('Categorical encoding',['None','One-hot'],index=['None','One-hot'].index(cfg.get('encoding','One-hot')),key='cfg_quick_encoding',disabled=locked,help='One-hot creates a binary column for each category. Most models require numeric input.')
+        convert=st.checkbox('Convert predictor types and normalize invalid values',value=cfg.get('convert_types',True),key='cfg_quick_convert',disabled=locked,help='Convert numeric text into numbers and treat invalid or infinite values as missing.')
         st.caption('None leaves that step unchanged. Constant means numeric zero / categorical “(missing)”. Standard scaling centers and scales; min–max maps the training range to [0,1].')
         a,b=st.columns(2)
-        logs=a.multiselect('Signed log transforms',numeric,default=[c for c in cfg['logs'] if c in numeric],disabled=locked,help='Add a compressed copy of each selected number while preserving its sign.')
-        squares=b.multiselect('Squared features',numeric,default=[c for c in cfg['squares'] if c in numeric],disabled=locked,help='Add the square of each selected number to capture curved relationships.')
+        logs=a.multiselect('Signed log transforms',numeric,default=[c for c in cfg['logs'] if c in numeric],key='cfg_quick_logs',disabled=locked,help='Add a compressed copy of each selected number while preserving its sign.')
+        squares=b.multiselect('Squared features',numeric,default=[c for c in cfg['squares'] if c in numeric],key='cfg_quick_squares',disabled=locked,help='Add the square of each selected number to capture curved relationships.')
         pairs=[(a,b) for i,a in enumerate(numeric) for b in numeric[i+1:]]
-        products=st.multiselect('Pairwise products (max 6)',pairs,default=[tuple(x) for x in cfg['interactions'] if tuple(x) in pairs],format_func=lambda x:f'{x[0]} × {x[1]}',max_selections=6,disabled=locked,help='Add the product of two columns to capture an interaction.')
+        products=st.multiselect('Pairwise products (max 6)',pairs,default=[tuple(x) for x in cfg['interactions'] if tuple(x) in pairs],format_func=lambda x:f'{x[0]} × {x[1]}',max_selections=6,key='cfg_quick_products',disabled=locked,help='Add the product of two columns to capture an interaction.')
         ratios=[(a,b) for a in numeric for b in numeric if a!=b]
-        ratio=st.multiselect('Ratios (max 4)',ratios,default=[tuple(x) for x in cfg['ratios'] if tuple(x) in ratios],format_func=lambda x:f'{x[0]} ÷ {x[1]}',max_selections=4,disabled=locked,help='Divide the first column by the second. A zero denominator produces a missing value.')
+        ratio=st.multiselect('Ratios (max 4)',ratios,default=[tuple(x) for x in cfg['ratios'] if tuple(x) in ratios],format_func=lambda x:f'{x[0]} ÷ {x[1]}',max_selections=4,key='cfg_quick_ratio',disabled=locked,help='Divide the first column by the second. A zero denominator produces a missing value.')
         st.caption('Signed log = sign(x) × log(1 + |x|). Original features are retained. Division by zero becomes missing and is imputed inside the pipeline.')
-        clip=st.select_slider('Clip numeric tails using training quantiles',options=[0.,.01,.025,.05],value=cfg['clip'],format_func=lambda x:'Off' if not x else f'{100*x:g}% in each tail',disabled=locked,help='Limit extremes using lower and upper percentiles learned from training rows.')
-        indicator=st.checkbox('Add numeric missingness indicators',value=cfg['indicator'],disabled=locked,help='Add binary columns identifying inputs that were missing before imputation.')
-        submit=st.form_submit_button('Apply pipeline',type='primary',disabled=locked)
+        clip=st.select_slider('Clip numeric tails using training quantiles',options=[0.,.01,.025,.05],value=cfg['clip'],format_func=lambda x:'Off' if not x else f'{100*x:g}% in each tail',key='cfg_quick_clip',disabled=locked,help='Limit extremes using lower and upper percentiles learned from training rows.')
+        indicator=st.checkbox('Add numeric missingness indicators',value=cfg['indicator'],key='cfg_quick_indicator',disabled=locked,help='Add binary columns identifying inputs that were missing before imputation.')
+        submit=st.button('Apply pipeline',type='primary',disabled=locked)
     if submit:
         proposed=dict(encoding=encoding,convert_types=convert,missing_rules=study.get('missing_rules',{}),numeric=numeric,categorical=categorical,logs=logs,squares=squares,interactions=products,ratios=ratio,clip=clip,imputation=imputation,scaling=scaling,indicator=indicator,categorical_imputation=catimp)
-        try:validate_config(study,proposed);S.config=proposed;invalidate_from(S,'train');complete(S,'pipeline');save_project('Quick pipeline applied');st.success('Pipeline applied. Train a new run to evaluate this configuration.')
+        try:
+            validate_config(study,proposed)
+            if proposed!=S.config:invalidate_from(S,'train')
+            S.config=proposed
+            S.pending_edits.pop('pipeline',None)
+            complete(S,'pipeline')
+            save_project('Quick pipeline applied')
+            st.success('Pipeline applied. Train a new run to evaluate this configuration.')
         except ValueError as e:st.error(str(e))
     cfg=S.config
     pipeline_diagram(cfg)
@@ -497,6 +515,8 @@ def final_page():
             try:
                 with st.spinner('Refitting selected pipeline and evaluating the final test…'):
                     result=final_fit(study,next(r for r in S.runs if r['id']==choice));result['reasoning']=reasoning;S.final=result;S.loaded=None;S.batch_result=None
+                    clear_drafts(S,('explore','pipeline','train','final'))
+                    invalidate_from(S,'predict')
                     complete(S,'pipeline','train','final')
                     save_project('Final test evaluated — study frozen')
                 st.rerun()
@@ -573,6 +593,7 @@ def prediction_page():
                 S.batch_result={'predictions':result,'drift':drift,'performance':performance,'label_error':label_error,'model':meta['model'],'n':len(frame),
                     'labeled_n':labeled_n,'distributions':distribution_report(meta,frame),
                     'comparison':performance_comparison(meta,performance or {})}
+                invalidate_from(S,'export')
                 complete(S,'predict')
                 save_project('Batch prediction completed')
             except Exception as e:st.error(str(e))
@@ -597,8 +618,14 @@ def prediction_page():
 
 pages=[repository_page,dataset_page,split_page,explore_page,pipeline_page,train_page,final_page,prediction_page,export_page]
 try:
-    pages[STAGES.index(stage)]()
-    if tuple(S.get('completed_steps',[]))!=progress_before:
+    current=STAGES.index(stage)
+    for key,label in WORKFLOW[:current]:
+        if key in S.pending_edits:
+            st.warning(f'{label} has saved draft changes. This screen still uses the last confirmed settings.')
+            break
+    pages[current]()
+    remember_controls(S,stage)
+    if (tuple(S.completed_steps),review_steps(S))!=progress_before:
         S['_next_stage']=stage;st.rerun()
 except Exception as e:
     st.error(f'The step could not be completed: {e}')
