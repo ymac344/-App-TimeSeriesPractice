@@ -44,7 +44,14 @@ def export_page():
 def archive_controls(sidebar=False):
     state = st.session_state
     location = "sidebar" if sidebar else "export"
-    project = state.project
+    project = state.project.copy()
+    details = state.get("draft_controls", {}).get("project", {})
+    for field in ("name", "description"):
+        if "details_" + field in details:
+            project[field] = details["details_" + field].strip()
+    if not 1 <= len(project["name"]) <= 120:
+        st.warning("Enter a project name of 1–120 characters before downloading.")
+        return
     work = {k: state[k] for k in STATE_KEYS if k in state}
     if "predict" in work["completed_steps"]:
         complete(work, "export")

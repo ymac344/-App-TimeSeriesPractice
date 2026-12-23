@@ -748,3 +748,38 @@ def test_older_random_split_with_lags_keeps_applied_pipeline_until_confirmed():
     assert any(c.value=='Latest 15 actions' for c in at.sidebar.caption)
     click(at,'Apply pipeline')
     assert 'lag' not in at.session_state['config']['feature_rules']['price']
+
+
+def test_manual_save_indicator_changes_only_after_edits():
+    from ml_lab.sample import sample_data
+    from ml_lab.progress import STAGES
+    from ml_lab.project_ui import sidebar_time
+    assert sidebar_time('2026-07-01T02:03:04+00:00')=='2026-06-30 21:03:04 EST'
+    at=uploaded_app(sample_data(80))
+    def status():
+        return next(m.value for m in at.sidebar.markdown if 'role="img"' in m.value)
+    click(at,'Save workflow now')
+    assert '✓' in status()
+    assert not at.sidebar.success
+    assert not any('Your data · Your prediction problem' in c.value for c in at.sidebar.caption)
+    stamp=next(c.value for c in at.sidebar.caption if c.value.startswith('Last saved'))
+    assert stamp.endswith(' EST') and 'T' not in stamp[:-3]
+    at.sidebar.radio[0].set_value(STAGES[0]).run()
+    assert '✓' in status()
+    at.text_area(key='details_description').set_value('New objective').run()
+    assert '↻' in status()
+    click(at,'Save workflow now')
+    assert '✓' in status() and at.session_state['project']['description']=='New objective'
+    at.sidebar.radio[0].set_value(STAGES[2]).run()
+    assert '✓' in status()
+    at.checkbox(key='split_dedup').check().run()
+    assert '↻' in status()
+    stage(at,0)
+    assert '↻' in status()
+    click(at,'Save workflow now')
+    assert '✓' in status()
+    at.sidebar.radio[0].set_value(STAGES[2]).run()
+    click(at,'Create study')
+    assert '↻' in status()
+    click(at,'Save workflow now')
+    assert '✓' in status()

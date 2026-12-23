@@ -3,14 +3,17 @@ from ml_lab.progress import WORKFLOW, STAGES
 
 # Only editable inputs. Never restore uploads, buttons, previews or test consent.
 PREFIXES = {
+    'project': ('details_name', 'details_description'),
     'split': ('split_',),
-    'explore': ('eda_embedding_', 'eda_pca_', 'eda_tsne_', 'eda_umap_', 'missing_editor_', 'missing_scope'),
+    'explore': ('eda_embedding_', 'eda_pca_', 'eda_tsne_', 'eda_umap_', 'missing_editor_', 'missing_scope',
+                'eda_distribution', 'eda_pair_x', 'eda_pair_y', 'eda_suggested_pair', 'eda_category'),
     'pipeline': ('cfg_feature_', 'cfg_formula_', 'cfg_lag_', 'cfg_builder_mode', 'cfg_quick_',
                  'cfg_numeric', 'cfg_categorical', 'graph_selected_node', 'graph_action_',
                  'graph_transform_', 'graph_param_', 'graph_copies_', 'graph_merge_', 'graph_rename_'),
     'train': ('run_include_', 'run_benchmark_', 'run_tune_', 'run_values_', 'run_search_', 'run_iterations_',
-              'run_sampling_', 'run_nn_', 'run_label', 'run_note'),
+              'run_sampling_', 'run_nn_', 'run_label', 'run_note', 'compare_run'),
     'final': ('test_choice', 'test_reason'),
+    'predict': ('pred_drift_feature', 'pred_compare_metric'),
 }
 OUTPUTS = {'cfg_feature_preview', 'cfg_formula_scores', 'cfg_lag_preview', 'cfg_lag_counts'}
 
@@ -36,6 +39,7 @@ def sync_controls(state, stage, save):
             continue
         drafts.setdefault(previous, {})[key] = state[key]
         state['_draft_dirty'] = True
+        state['_resave_needed'] = True
         if (key.startswith(('split_', 'missing_editor_', 'run_', 'graph_param_'))
                 or (key.startswith('cfg_') and key != 'cfg_builder_mode')):
             baseline = pending.setdefault(previous, {})

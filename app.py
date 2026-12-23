@@ -25,7 +25,7 @@ from ml_lab.export_ui import archive_controls, export_page
 from ml_lab.monitoring import distribution_report, performance_comparison, show_monitoring
 from ml_lab.drafts import sync_controls, remember_controls, review_steps, clear_drafts
 from ml_lab.progress import WORKFLOW, STAGES, complete, invalidate_from, reset_dataset, inferred_progress, available_stages
-from ml_lab.project_ui import repository_page, save_project, activity_panel
+from ml_lab.project_ui import repository_page, save_project, activity_panel, save_indicator, sidebar_time
 from ml_lab.missing import replace_markers, apply_study_markers
 from ml_lab.eda import (numeric_predictors, pair_scatter, rank_class_pairs,
                         compute_embedding, embedding_scatter)
@@ -62,7 +62,9 @@ review=review_steps(S)
 progress_before=(tuple(S.completed_steps),review)
 
 def go_stage(i,reason=None):
-    if i==2:complete(S,'explore')
+    if i==2 and 'explore' not in S.completed_steps:
+        complete(S,'explore')
+        S['_resave_needed']=True
     save_project(reason or 'Moved to '+STAGES[1 if i==0 else i+2])
     S['_next_stage']=STAGES[1 if i==0 else i+2];st.rerun()
 
@@ -94,18 +96,18 @@ def clear_study(study,label):
 
 with st.sidebar:
     st.markdown('### ML Workflow Practice')
-    st.caption('Your data · Your prediction problem')
     workflow_labels={label:label+(' ↻' if key in review else ' ✓' if key in S.completed_steps else '') for key,label in WORKFLOW}
     stage=st.radio('Modeling workflow',available,format_func=workflow_labels.__getitem__,key='stage',help='Complete each step to reveal the next one. ✓ means complete. ↻ means review after a change.')
     if S.project:
         if any(key in review for key,label in WORKFLOW if label in available):st.caption('↻ Needs review after changes')
         if S.pending_edits:st.caption('Drafts autosave when you switch screens. Confirm changes on each screen to use them.')
         st.caption('Project: '+S.project['name'])
-        if st.button('Save workflow now'):
-            if save_project('Manual workflow snapshot'):st.success('Saved to disk.')
+        save_column, icon_column=st.columns([5,1],gap='small',vertical_alignment='center')
+        if save_column.button('Save workflow now',width='stretch'):
+            save_project('Manual workflow snapshot')
+        status_slot=icon_column.empty()
         archive_slot=st.empty()
-        if S.get('project_last_save'):st.caption('Last saved: '+S.project_last_save[:19])
-        if S.get('project_save_error'):st.warning('Unsaved changes: '+S.project_save_error)
+        timestamp_slot=st.empty()
     st.divider()
     activity_placeholder=st.empty()
 
@@ -645,6 +647,11 @@ except Exception as e:
 
 # Build the backup after the current screen has recorded its settings and plots.
 if S.project:
+    with status_slot.container():
+        save_indicator(S)
+    with timestamp_slot.container():
+        if S.get('project_last_save'):st.caption('Last saved: '+sidebar_time(S.project_last_save))
+        if S.get('project_save_error'):st.warning('Unsaved changes: '+S.project_save_error)
     with archive_slot.container():
         archive_controls(sidebar=True)
 
