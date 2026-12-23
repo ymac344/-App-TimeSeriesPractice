@@ -48,10 +48,11 @@ for k,v in {'study':None,'runs':[],'final':None,'config':None,'loaded':None,'bat
     if k not in st.session_state:st.session_state[k]=v
 S=st.session_state
 if not os.environ.get("ML_LAB_PROJECTS_DIR"):
-    st.caption("Projects are temporary and private to this session. Use public or synthetic data only. Download your notebook before leaving or refreshing.")
+    st.caption("Projects are temporary and private to this session. Use public or synthetic data only. Download your project ZIP before leaving or refreshing.")
 if 'completed_steps' not in S:S.completed_steps=inferred_progress(S)
 if '_next_stage' in S:S['stage']=S.pop('_next_stage')
 else:S['stage']=S.get('stage',STAGES[0])
+if S['stage']=='Projects & repository':S['stage']=STAGES[0]
 if S['stage']=='8 · Export & load':S['stage']='8 · Export'
 if S.project is None:S['stage']=STAGES[0]
 
@@ -83,6 +84,9 @@ def clear_study(study,label):
     S.pending_edits.pop('split',None)
     complete(S,'split')
     clear_drafts(S,('explore','pipeline','train','final'))
+    S.pop('report_plots',None)
+    S.pop('archived_plots',None)
+    S.pop('export_zip',None)
     S.pop('_restored_seal',None)
     S.pop('training_controls',None)
     for k in list(S):
@@ -293,6 +297,8 @@ def missing_values_panel(study):
                     if key.startswith(('eda_','cfg_','run_','compare_','test_','pred_','artifact_','graph_preview','graph_schemas','generated_')):del S[key]
                 clear_drafts(S,('explore','pipeline','train','final'))
                 S.pop('training_controls',None)
+                S.pop('report_plots',None)
+                S.pop('archived_plots',None)
                 invalidate_from(S,'explore')
                 save_project('Missing-value markers applied')
                 st.rerun()
@@ -535,6 +541,7 @@ def final_page():
     test=study['data'].iloc[test_ids]
     if len(test_ids)!=len(study['test']):
         st.caption(f"Scored {len(test_ids)} of {len(study['test'])} test rows after missing-value exclusions.")
+    S['_plot_run']=final['candidate']['id']
     plot_diagnostics(final['pipeline'],test,study['target'],study['task'])
     predictions=pd.DataFrame({'row_id':test_ids,'actual':test[study['target']].to_numpy(),'prediction':final['predictions']})
     download_csv('Download final test predictions',predictions,'final_test_predictions.csv')

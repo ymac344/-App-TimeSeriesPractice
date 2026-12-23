@@ -1,12 +1,12 @@
 # ModelPractice
 
-A hands-on machine learning studio for students and instructors. Upload a CSV or Excel file, build a preprocessing pipeline, compare regression or classification models, and evaluate the selected model on a held-out test set. Export the experiment as a notebook for Google Colab.
+A hands-on machine learning studio for students and instructors. Upload a CSV or Excel file, build a preprocessing pipeline, compare regression or classification models, and evaluate the selected model on a held-out test set. Download a project ZIP with a readable Excel report, datasets, Python preprocessing code and reload files.
 
 ## Deploy on Streamlit Community Cloud
 
 In [Community Cloud](https://share.streamlit.io/), create an app from GitHub. Choose `ymac344/ModelPractice`, branch `main`, file `app.py`, and Python 3.14 under Advanced settings. Dependencies install from `requirements.txt`. No secrets are required.
 
-Leave `ML_LAB_PROJECTS_DIR` unset on shared deployments. Each browser session gets its own temporary project folder. Refreshing, disconnecting or restarting the server can lose work. Download the notebook before leaving. Use synthetic or public data only. Exported notebooks include the uploaded data. Start with [the simulated regression dataset](data/regression_shipments.csv) and select `shipping_cost` as the target.
+Leave `ML_LAB_PROJECTS_DIR` unset on shared deployments. Each browser session gets its own temporary project folder. Refreshing, disconnecting or restarting the server can lose work. Download the project ZIP before leaving. Use synthetic or public data only. Project ZIPs include the uploaded data. Start with [the simulated regression dataset](data/regression_shipments.csv) and select `shipping_cost` as the target.
 
 ## Run locally
 
@@ -29,13 +29,13 @@ In a second terminal run `./run_deployment.sh`, or:
 streamlit run serve_model.py --server.address 127.0.0.1 --server.port 8502
 ```
 
-The main workflow uses project persistence and CSV predictions; the Export screen offers a Colab-ready notebook, with no model-bundle loading. The separate legacy Prediction Desk at http://localhost:8502 can still open existing compatible model ZIPs through **Launch uploaded model**. Its single-row form uses the model's feature names, numeric types, and categorical reference values. It also accepts CSV/XLSX batches and records predictions with unique prediction IDs.
+The main workflow uses project persistence and CSV predictions; the Export screen offers a reloadable ZIP. The separate legacy Prediction Desk at http://localhost:8502 can still open existing compatible model ZIPs through **Launch uploaded model**. Its single-row form uses the model's feature names, numeric types, and categorical reference values. It also accepts CSV/XLSX batches and records predictions with unique prediction IDs.
 
 Attach observed outcomes individually or upload a CSV with `prediction_id` and `actual` columns; download an outcomes template from the monitoring tab. Regression outcomes may be any finite number; classification outcomes must match a learned class. Regression reports MAE/RMSE and classification reports accuracy and a confusion table. Download logs before loading another model or ending the session. Input columns in the log have an `input__` prefix to distinguish them from prediction metadata. Logs remain in session memory.
 
-## Projects and repository
+## Project details
 
-The welcome screen offers **New project** and **Existing project** tabs, matching Explore; each tab shows only its relevant controls. A project contains its imported dataset, split/evaluation plan, missing-value rules, graph drafts, generated sklearn pipelines, fitted previews, EDA results, model searches, and final model. Meaningful actions save new workflow snapshots automatically; **Save workflow now** creates a manual snapshot. Switching screens saves edited settings as drafts. Apply a pipeline or create a study explicitly to use those changes. Final-test consent resets when you leave that screen. On Streamlit Community Cloud, drafts share the temporary lifetime of the session.
+Choose **Create new project** or **Load project**. To resume from a different browser session, select the complete exported ZIP. **Project details** retains the active name and description. **Reset and start a new project** clears the active workspace. Save a ZIP first. A project contains its imported dataset, split/evaluation plan, missing-value rules, graph drafts, generated sklearn pipelines, fitted previews, EDA results, model searches, and final model. Meaningful actions save new workflow snapshots automatically; **Save workflow now** creates a manual snapshot. Switching screens saves edited settings as drafts. Apply a pipeline or create a study explicitly to use those changes. Final-test consent resets when you leave that screen. On Streamlit Community Cloud, drafts share the temporary lifetime of the session.
 
 For persistent single-user storage, launch with `./run_local.sh` or set `ML_LAB_PROJECTS_DIR` to a private directory. The launcher defaults to `projects/` beside `app.py`, excluded from Git. Direct Streamlit launches default to temporary storage. The repository shows the selected project's full folder path.
 
@@ -50,7 +50,7 @@ projects/
       objects/*.skops                    # generated pipelines and fitted estimators
 ```
 
-Use **Saved workflow** to select a prior snapshot. Reopening a study whose final test was already revealed restores its committed final workflow rather than reopening model selection. Each new study is tracked separately. **Delete selected project** permanently removes its folder, including datasets, workflow snapshots, models, and activity log. There is no Trash or restore step.
+In local storage mode, expand **Saved local projects** and use **Saved workflow** to select a prior snapshot. Reopening a study whose final test was already revealed restores its committed final workflow rather than reopening model selection. Each new study is tracked separately. **Delete selected project** permanently removes its folder, including datasets, workflow snapshots, models, and activity log. There is no Trash or restore step.
 
 Datasets are stored as Parquet; definitions and metadata use JSON; estimators use checked skops serialization. Project loading checks the sklearn version and supported estimator types. Keep the `ml_lab` package and matching requirements with saved projects. Copy an entire project directory, including `datasets/`, when backing it up.
 
@@ -63,9 +63,9 @@ Datasets are stored as Parquet; definitions and metadata use JSON; estimators us
 5. **Train & compare:** Baseline lists all benchmarks for the task, checked by default. Inspect Baseline to compare their scores. Its best result enters the leaderboard. Other models have their own tuning and search controls. Compare the resulting selection scores and best settings.
 6. **Final test:** commit one model, refit it on all development rows, and evaluate once on the reserved test. This freezes the study. Compare the original training and validation scores (or the cross-validation mean) with the refitted model and a reference baseline on the test set.
 7. **Predict & monitor:** predict on new raw-input batches and inspect input drift and available outcome metrics.
-8. **Export:** generate a Google Colab-compatible Jupyter notebook. Download the activity log from **Recent activity** in the sidebar.
+8. **Export:** generate and download a project ZIP. Download the activity log from **Recent activity** in the sidebar.
 
-Workflow navigation shows ✓ for completed steps and ↻ for a draft or a completed step that needs review after an upstream change. Undoing a draft restores prior checkmarks. Applying a change leaves affected steps marked until you complete them again. Dataset selection and split creation mark their respective steps; **Continue to pipeline** completes exploration; generating/applying a pipeline and successful model training complete those stages. Successful final evaluation and batch prediction mark the remaining stages. The final Export step downloads a notebook. Reopen a saved project to continue using its finalized model. Progress is stored with each workflow.
+Workflow navigation shows ✓ for completed steps and ↻ for a draft or a completed step that needs review after an upstream change. Undoing a draft restores prior checkmarks. Applying a change leaves affected steps marked until you complete them again. Dataset selection and split creation mark their respective steps; **Continue to pipeline** completes exploration; generating/applying a pipeline and successful model training complete those stages. Successful final evaluation and batch prediction mark the remaining stages. Export downloads the current project ZIP. Reopen a saved project to continue using its finalized model. Progress is stored with each workflow.
 
 Selecting a changed dataset saves the prior workflow, clears the active study and its downstream objects, and restarts progress after Dataset selection. Resplitting also resets downstream progress. Changing missing-value rules preserves valid partition membership but invalidates exploration and subsequent progress. Pipeline edits invalidate subsequent completion without deleting earlier experiment records.
 
@@ -215,10 +215,28 @@ The sidebar’s **Recent activity** panel replaces Active study and shows the la
 
 Enable **Neural network (MLP)** under Train & compare. Set the number of hidden layers (1–8), units in each layer (1–512), shared hidden-layer activation (ReLU, tanh, sigmoid, or linear), and initial learning rate. These settings are applied directly using Adam optimization for regression or classification. Regularization and iteration limits remain available for tuning. To search alternative architectures, activations, or learning rates, enable **Tune architecture, activation, or learning rate** and select the corresponding parameters. Search candidates override those direct settings only for the parameters explicitly selected. Network controls persist with the project’s training settings.
 
-### Standalone Google Colab notebooks
+### Project ZIP
 
-In **Export**, click **Generate Jupyter notebook**, download the `.ipynb`, and open it in [Google Colab](https://colab.research.google.com/) using **File → Upload notebook**. Choose a Python 3.12+ CPU runtime. Run the setup cell to install matching package versions; restart the session if requested, then run all cells. No local `ml_lab` modules, model pickle files, Drive mount, or original CSV files are needed. Uploaded tables are embedded as Parquet, and the preprocessing/graph/search helpers are included as editable, collapsed code cells.
+Choose **Export → Generate project ZIP → Download project ZIP**. Keep the complete archive to reopen it. Extract a separate copy for reading or working in Python. The archive contains the dataset and any reserved test labels, even before model selection ends. Opening those labels early compromises an independent test.
 
-The notebook includes the current workflow, original data, exact split positions, experiment definitions and saved scores, EDA results, final evaluation, batch results, and the full project activity log. Previous workflow versions are summarized in a history table; export a previous version separately to reproduce it. Models are refitted using recorded settings. Full searches and embedding recomputation are optional. Unrevealed test sets stay unevaluated. A Colab upload control supports predicting on new CSV files and downloading results. Notebook files contain project data, so share them accordingly.
+| File or directory | Contents |
+|---|---|
+| `report.xlsx` | Linked overview, partitions, transformations, training statistics, run settings, model parameters, selection and final scores, charts and activity when available |
+| `data/raw/` | Imported source table and study partitions before fitted preprocessing |
+| `data/preprocessed/` | Transformed train, optional validation, test and combined eligible rows |
+| `preprocess.py`, `pipeline.json`, `requirements.txt`, `ml_lab/` | Reproducible preprocessing and supporting Python modules |
+| `plots/` | PNG copies of plots viewed during the study |
+| `project/` | Versioned JSON containing project details, data, settings, split membership, drafts and saved results |
 
-Notebook verification uses `nbformat`, `nbclient`, and `ipykernel` (optional test dependencies) and executes generated notebooks in fresh kernels outside the repository directory. Colab uses the same notebook format; remote runtime availability and package installation require a network connection.
+A project can be exported before training. Sections appear as work becomes available. Cross-validation produces training and test files. The study row ID links raw and processed files. Only eligible rows appear in the processed files. Preprocessing uses the current applied configuration, or the committed run for a frozen study. It fits on training rows only. The final evaluation separately refits on all development rows.
+
+To reproduce the CSVs, run these commands in the extracted directory using Python 3.12 or newer.
+
+```bash
+python -m pip install -r requirements.txt
+python preprocess.py
+```
+
+**Load project** reads the reload data, checks the project format and refits estimators from the recorded settings. It preserves the original scores, activity and final-test lock. It does not execute Python files from the archive. A ZIP captures the current project state. Earlier local snapshots remain in local storage. Use only trusted projects. Archives and their reload data are limited to 200 MB each.
+
+To include plot images, local servers need Chrome or Chromium. Streamlit Community Cloud installs Chromium from `packages.txt`. The app reports any unavailable images or preprocessing files when generating the ZIP.

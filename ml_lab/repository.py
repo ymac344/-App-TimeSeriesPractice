@@ -47,14 +47,25 @@ def _json_write(path,value):
     os.replace(temporary,path)
 
 
-def create_project(name,description=''):
+def create_project(name,description='',prior_activity=None):
     name=name.strip()
     if not name or len(name)>120:raise ValueError('Enter a project name of 1–120 characters.')
     identifier=uuid.uuid4().hex;path=_project(identifier);path.mkdir(parents=True)
     now=datetime.now(timezone.utc).isoformat()
     meta={'id':identifier,'name':name,'description':description.strip(),'created_utc':now,'updated_utc':now,'format_version':PROJECT_FORMAT,'latest_snapshot':None}
+    if prior_activity:meta['prior_activity']=prior_activity
     _json_write(path/'project.json',meta)
     write_activity_log(identifier)
+    return meta
+
+
+def update_details(project_id,name,description):
+    if not 1<=len(name.strip())<=120:
+        raise ValueError('Enter a project name of 1–120 characters.')
+    path=_project(project_id)/'project.json'
+    meta=json.loads(path.read_text())
+    meta.update(name=name.strip(),description=description.strip())
+    _json_write(path,meta)
     return meta
 
 
@@ -193,7 +204,7 @@ def delete_project(project_id):
 def activity_entries(project_id):
     """Project-wide history survives opening old snapshots; no model deserialization."""
     meta=json.loads((_project(project_id)/'project.json').read_text())
-    entries=[{'time':meta['created_utc'],'message':'Created project '+meta['name']+'.'}]
+    entries=meta.get('prior_activity') or [{'time':meta['created_utc'],'message':'Created project '+meta['name']+'.'}]
     for snapshot in reversed(list_snapshots(project_id)):
         entries.append({'time':snapshot['created_utc'],'message':snapshot.get('activity',snapshot['reason'].rstrip('.')+'.')})
     return entries

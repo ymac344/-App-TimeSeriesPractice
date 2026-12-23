@@ -149,6 +149,7 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
     lookup={run['id']:run for run in S.runs}
     choice=st.selectbox('Inspect experiment',list(lookup),format_func=lambda key:key+' · '+lookup[key]['name']+' · '+lookup[key]['label'],key='compare_run',help='Choose a fitted candidate to review its settings, scores and diagnostics.')
     run=lookup[choice]
+    S['_plot_run']=choice
     with st.expander('Selected parameters, pipeline and fit warnings'):
         st.write(run['note'] or 'No hypothesis recorded.')
         st.json({'selected_parameters':run['params'],'pipeline':run['config']})

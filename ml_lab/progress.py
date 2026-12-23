@@ -1,6 +1,6 @@
 """Persisted workflow completion, independent of transient widget state."""
 WORKFLOW = [
-    ('project','Projects & repository'),('dataset','1 · Dataset selection'),
+    ('project','Project details'),('dataset','1 · Dataset selection'),
     ('split','2 · Split & evaluation'),('explore','3 · Explore'),
     ('pipeline','4 · Build pipeline'),('train','5 · Train & compare'),
     ('final','6 · Final test'),('predict','7 · Predict & monitor'),('export','8 · Export')]
@@ -22,7 +22,7 @@ def invalidate_from(state,step):
 
 def reset_dataset(state):
     invalidate_from(state,'split')
-    for key in ('draft_controls','pending_edits','_last_controls','_draft_dirty'):
+    for key in ('draft_controls','pending_edits','_last_controls','_draft_dirty','report_plots','archived_plots','export_zip'):
         state.pop(key,None)
     for key,value in {'study':None,'runs':[],'final':None,'config':None,'loaded':None,'batch_result':None,'source_data':None}.items():state[key]=value
     for key in list(state):

@@ -69,8 +69,8 @@ def test_full_regression_workflow_and_lock():
     at.session_state['completed_steps']=at.session_state['completed_steps']+['export']
     at.run();healthy(at)
     assert at.sidebar.radio[0].value=='8 · Export'
-    click(at,'Generate Jupyter notebook')
-    assert any(d.label=='Download Jupyter notebook (.ipynb)' for d in at.get('download_button'))
+    click(at,'Generate project ZIP')
+    assert any(d.label=='Download project ZIP' for d in at.get('download_button'))
     assert sum(d.label=='Download activity log' for d in at.get('download_button'))==1
     assert any(d.label=='Download activity log' for d in at.sidebar.get('download_button'))
 
@@ -258,12 +258,12 @@ def test_graph_authoring_generate_and_repository_resume():
     assert len(list_snapshots(project))>=4
     # A new browser session starts at the repository and can resume stored objects.
     resumed=AppTest.from_file(str(APP),default_timeout=120).run();healthy(resumed)
-    assert resumed.sidebar.radio[0].value=='Projects & repository'
+    assert resumed.sidebar.radio[0].value=='Project details'
     click(resumed,'Open selected project')
     assert resumed.session_state['project']['id']==project
     assert resumed.session_state['generated_pipeline'] is not None
     assert resumed.session_state['graph_preview']['columns']==5
-    resumed.sidebar.radio[0].set_value('Projects & repository').run()
+    resumed.sidebar.radio[0].set_value('Project details').run()
     click(resumed,'Delete selected project')
     assert not list_projects()
     from ml_lab.repository import repository_root
@@ -360,17 +360,24 @@ def test_graph_duplicate_rename_and_cascade_delete():
     healthy(at)
 
 
-def test_welcome_uses_separate_project_tabs():
-    at=AppTest.from_file(str(APP),default_timeout=120).run();healthy(at)
-    assert [tab.label for tab in at.tabs]==['New project','Existing project']
-    new,existing=at.tabs
-    assert any(t.label=='Project name' for t in new.text_input)
-    assert not existing.text_input
-    assert not new.info
-    assert any('No saved' in i.value for i in existing.info)
-    assert not any(r.label=='How would you like to start?' for r in at.radio)
-    assert not any('Trash' in e.label for e in at.expander)
-    assert not any('Datasets, graph definitions' in m.value for m in at.markdown)
+def test_project_details_persist_and_reset():
+    at=AppTest.from_file(str(APP),default_timeout=120).run()
+    assert not at.tabs
+    at.text_area[0].set_value('Weekly sales')
+    start_project(at,'Demand')
+    at.sidebar.radio[0].set_value('Project details').run()
+    assert at.text_input[0].value=='Demand'
+    assert at.text_area[0].value=='Weekly sales'
+    at.text_input[0].set_value('Demand study')
+    click(at,'Save project details')
+    stage(at,0)
+    at.sidebar.radio[0].set_value('Project details').run()
+    assert at.text_input[0].value=='Demand study'
+    click(at,'Reset and start a new project')
+    assert not at.session_state['project'] and not at.text_input[0].value
+    at.radio(key='project_action').set_value('Load project').run()
+    healthy(at)
+    assert at.get('file_uploader')[0].label=='Project ZIP'
 
 
 def test_fully_connected_network_controls_reach_training():

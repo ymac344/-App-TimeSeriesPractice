@@ -1,12 +1,11 @@
 """ModelPractice project chooser and local repository browser."""
 from html import escape
+import os
+from ml_lab.portable import read_project, STATE_KEYS
 import streamlit as st
 from ml_lab import repository as repo
 from ml_lab.progress import complete
 
-STATE_KEYS = ('study','runs','final','config','loaded','batch_result','study_number','source_data','selected_data','selected_source',
-              'graph_draft','graph_schemas','graph_preview','generated_pipeline','graph_preview_pipeline',
-              'eda_embeddings','eda_pair_ranking','completed_steps','training_controls','draft_controls','pending_edits','review_steps')
 
 
 def save_project(reason='Saved manually'):
@@ -37,43 +36,79 @@ def activate_project(meta,state=None):
     st.rerun()
 
 
-def repository_page():
-    st.header('Welcome to ModelPractice')
-    new_tab,existing_tab=st.tabs(['New project','Existing project'])
-    with new_tab:
-        new_project_panel()
-    with existing_tab:
-        existing_project_panel()
-
-
-def new_project_panel():
+def reset_project():
+    """Return to a blank workspace without deleting local projects."""
     S=st.session_state
-    st.caption('Create a project for your dataset, pipelines, and models.')
-    with st.form('create_project_form'):
-        name=st.text_input('Project name',value='',help='Choose a recognizable name to find this project later in the session.')
-        description=st.text_area('Project description (optional)',help='Describe the dataset and the question you want to answer.')
-        create=st.form_submit_button('Create project',type='primary')
-    if create:
-        try:
-            if S.get('project') and not save_project('Before opening a new project'):return
-            activate_project(repo.create_project(name,description))
-        except (ValueError,OSError) as error:st.error(str(error))
-    if S.get('study') and not S.get('project'):
-        if st.button('Save existing session as a project'):
+    for key in list(S):
+        if key!=repo.SESSION_DIRECTORY and not key.startswith('_test_'):
+            del S[key]
+    S['_next_stage']='Project details'
+    st.rerun()
+
+
+def repository_page():
+    S=st.session_state
+    project=S.get('project')
+    st.header('Project details')
+    if project:
+        with st.form('details'):
+            name=st.text_input('Project name',value=project['name'],help='Name shown in the sidebar and on exports.')
+            description=st.text_area('Project description (optional)',value=project['description'],help='Describe the dataset and the question you want to answer.')
+            update=st.form_submit_button('Save project details')
+        if update:
             try:
-                S.project=repo.create_project(name or 'Recovered ModelPractice session',description)
-                if save_project('Recovered existing session'):
-                    S['_next_stage']='3 · Explore';st.rerun()
+                S.project=repo.update_details(project['id'],name,description)
+                if save_project('Updated project details'):st.rerun()
             except (ValueError,OSError) as error:st.error(str(error))
-    return
+        if st.button('Continue current project',type='primary'):
+            S['_next_stage']='3 · Explore' if S.get('study') else '1 · Dataset selection'
+            st.rerun()
+        st.caption('Download a project ZIP before resetting if you want to resume this work later.')
+        if st.button('Reset and start a new project',help='Clear the active workspace and return to the start screen. Saved local projects stay on disk.'):
+            reset_project()
+    else:
+        st.caption('Start a new project or resume from a ModelPractice ZIP.')
+        action=st.radio('How would you like to start?', ['Create new project','Load project'],horizontal=True,
+                        key='project_action',help='Create an empty workspace or reopen an exported project.')
+        if action=='Create new project':
+            with st.form('create_project_form'):
+                name=st.text_input('Project name',help='Name shown in the sidebar and on exports.')
+                description=st.text_area('Project description (optional)',help='Describe the dataset and the question you want to answer.')
+                create=st.form_submit_button('Create project',type='primary')
+            if create:
+                try:activate_project(repo.create_project(name,description))
+                except (ValueError,OSError) as error:st.error(str(error))
+        else:
+            load_panel()
+    if project:
+        with st.expander('Load another project from ZIP'):
+            load_panel()
+    if os.environ.get('ML_LAB_PROJECTS_DIR') and repo.list_projects():
+        with st.expander('Saved local projects'):
+            existing_project_panel()
+
+
+def load_panel():
+    upload=st.file_uploader('Project ZIP',type=['zip'],max_upload_size=200,
+                            help='Select the complete ZIP generated by ModelPractice. Models are refitted from saved settings.')
+    if st.button('Load project',type='primary',disabled=upload is None):
+        try:
+            with st.spinner('Reading project and rebuilding fitted models…'):
+                details,state=read_project(upload.getvalue())
+                meta=repo.create_project(details['name'],details['description'],details.get('activity'))
+                try:
+                    snapshot=repo.save_snapshot(meta['id'],state,'Loaded project from ZIP')
+                except Exception:
+                    repo.delete_project(meta['id'])
+                    raise
+                meta.update(latest_snapshot=snapshot['id'],updated_utc=snapshot['created_utc'])
+                activate_project(meta,state)
+        except Exception as error:
+            st.error('Could not load this project. Choose an intact ModelPractice ZIP. '+str(error)[:240])
 
 
 def existing_project_panel():
     S=st.session_state
-    if S.get('project'):
-        st.caption('Currently open: '+S.project['name'])
-        if st.button('Continue current project'):
-            S['_next_stage']='3 · Explore' if S.get('study') else '1 · Dataset selection';st.rerun()
     projects=repo.list_projects()
     st.subheader('Choose a saved project')
     if not projects:st.info('No saved ModelPractice projects yet.')
