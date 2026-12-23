@@ -297,10 +297,12 @@ def report(project, state, settings, raw, processed, images, activity):
             " · ".join(filter(None, ("Committed run " + final["candidate"]["id"], final.get("reasoning", "").strip()))),
             generalization_table(final["candidate"], final),
         )
-    batch = state.get("batch_result")
-    if batch:
-        sheet("Monitoring", "Distribution shifts relative to the development set.", batch["drift"])
-        sheet("Batch scores", "Performance on labeled prediction rows.", batch.get("comparison", []))
+    single = state.get("single_result")
+    if single:
+        sheet("Single prediction","Last scored observation and the model output.",
+              [{"Field":k,"Value":v} for k,v in single["inputs"].items()]
+              + [{"Field":"Prediction","Value":single["prediction"]}]
+              + [{"Field":"Probability of "+str(k),"Value":v} for k,v in single["probabilities"].items()])
     sheet("Activity", "Saved project actions in chronological order.", activity)
     if images:
         ws = book.create_sheet("Plots")

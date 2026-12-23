@@ -43,7 +43,7 @@ def profile(frame, cfg):
             result[col].update(bin_cuts=cuts,bin_frequencies=(counts/counts.sum()).tolist())
     return result
 
-def manifest(study,final):
+def manifest(study,final,*,include_profile=True):
     c=final['candidate'];cfg=c['config']
     study=filtered_study(study,cfg,('train','val','test'))
     return {'format_version':FORMAT_VERSION,'created_utc':datetime.now(timezone.utc).isoformat(),
@@ -55,7 +55,7 @@ def manifest(study,final):
             'evaluation':study.get('evaluation','Validation set'),'split_strategy':study.get('split_strategy','Random'),
             'training_metrics':c['train_metrics'],'validation_metrics':c['val_metrics'],'cv_scores':c['cv_scores'],'cv_metric':c['cv_metric'],
             'test_metrics':final['metrics'],'baseline_test_metrics':final['baseline_metrics'],
-            'reference_profile':profile(final['reference'],cfg)}
+            'reference_profile':profile(final['reference'],cfg) if include_profile else {}}
 
 def export_bundle(model, meta):
     buf=io.BytesIO()

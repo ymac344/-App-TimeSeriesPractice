@@ -64,7 +64,8 @@ def test_full_regression_workflow_and_lock():
     stage(at,5)
     click(at,'Run batch prediction')
     assert len(at.session_state['batch_result']['predictions'])==900
-    assert at.session_state['batch_result']['performance'] is not None
+    assert 'drift' not in at.session_state['batch_result']
+    assert not any('monitor' in d.label.lower() for d in at.download_button)
     assert any('Export' in label for label in at.sidebar.radio[0].options)
     assert len(at.get('download_button'))>=3
     at.session_state['_next_stage']='8 · Export'

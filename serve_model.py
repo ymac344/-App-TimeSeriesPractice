@@ -14,7 +14,7 @@ ROOT=Path(__file__).parent
 st.set_page_config(page_title='Prediction Desk · ModelPractice',page_icon='🔎',layout='wide')
 st.title('Prediction Desk')
 st.caption('Regression and classification · Inputs defined by your model')
-st.markdown('Load a pipeline from ModelPractice, predict from new inputs, and compare predictions with observed outcomes when available.')
+st.markdown('Load a pipeline from ModelPractice and predict one observation or a batch.')
 S=st.session_state
 for key,value in {'deployed':None,'deployment_id':None,'events':[],'next_id':1}.items():
     if key not in S:S[key]=value
@@ -56,7 +56,7 @@ if S.deployed is None:
     st.stop()
 model,meta=S.deployed
 st.caption(f"Active pipeline: {meta['model']} · Target: {meta['target']} ({meta['task']}) · Required inputs: {len(meta['features'])} · Model ID: {S.deployment_id}")
-quote_tab,batch_tab,monitor_tab=st.tabs(['Predict one row','Process a batch','Monitor & add outcomes'])
+quote_tab,batch_tab=st.tabs(['Predict one row','Process a batch'])
 with quote_tab:
     st.subheader('Inputs for a new prediction')
     with st.form('quote_form'):
@@ -82,7 +82,7 @@ with quote_tab:
             output=record(pd.DataFrame([values]))
             st.metric('Predicted '+meta['target'],display_value(output.prediction.iloc[0]))
             if meta['task']=='Classification':dataframe(output.filter(like='probability__'),hide_index=True)
-            st.success(f"Recorded {S.events[-1]['prediction_id']}. Attach the observed outcome under Monitor & add outcomes when available.")
+            st.success(f"Recorded {S.events[-1]['prediction_id']}.")
         except Exception as e:st.error(str(e))
     st.caption('Missing values use the model’s stored preprocessing. Numeric predictions use the target’s original units; classification returns a learned class label.')
 with batch_tab:
@@ -95,12 +95,17 @@ with batch_tab:
         except Exception as e:st.error(str(e))
     if frame is not None:
         dataframe(frame.head(8),hide_index=True,width='stretch')
-        st.caption('Each click records a new batch. Uploaded outcome columns are not used as observed labels; attach outcomes separately below.')
         if st.button('Predict batch & record predictions',type='primary'):
             try:
-                output=record(frame);st.success(f'Recorded {len(output)} predictions. Open monitoring to inspect the log.')
+                output=record(frame)
+                st.success(f'Recorded {len(output)} predictions.')
             except Exception as e:st.error(str(e))
-with monitor_tab:
+if S.events:
+    st.download_button('Download predictions',log_frame().drop(columns='actual').to_csv(index=False).encode(),'predictions.csv','text/csv')
+
+
+def monitoring_panel():
+    """Optional outcome and drift tools, kept off the prediction interface."""
     st.subheader('Prediction history and observed outcomes')
     if not S.events:st.info('Predict one row or process a batch first.')
     else:

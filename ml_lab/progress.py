@@ -3,7 +3,7 @@ WORKFLOW = [
     ('project','Project details'),('dataset','1 · Dataset selection'),
     ('split','2 · Split & evaluation'),('explore','3 · Explore'),
     ('pipeline','4 · Build pipeline'),('train','5 · Train & compare'),
-    ('final','6 · Final test'),('predict','7 · Predict & monitor'),('export','8 · Export')]
+    ('final','6 · Final test'),('predict','7 · Predict'),('export','8 · Export')]
 STAGES=[label for _,label in WORKFLOW]
 
 
@@ -48,7 +48,7 @@ def reset_dataset(state):
     invalidate_from(state,'split')
     for key in ('draft_controls','pending_edits','_last_controls','_draft_dirty','report_plots','archived_plots'):
         state.pop(key,None)
-    for key,value in {'study':None,'runs':[],'final':None,'config':None,'loaded':None,'batch_result':None,'source_data':None}.items():state[key]=value
+    for key,value in {'study':None,'runs':[],'final':None,'config':None,'loaded':None,'batch_result':None,'single_result':None,'source_data':None}.items():state[key]=value
     for key in list(state):
         if key.startswith(('cfg_','run_','compare_','test_','pred_','artifact_','eda_','missing_','graph_','generated_','split_')) or key in ('_restored_seal','training_controls'):del state[key]
     state['completed_steps']=['project','dataset']
@@ -61,5 +61,5 @@ def inferred_progress(state):
     if state.get('generated_pipeline') is not None:done.append('pipeline')
     if state.get('runs'):done+=['pipeline','train']
     if state.get('final'):done+=['pipeline','train','final']
-    if state.get('batch_result'):done.append('predict')
+    if state.get('batch_result') or state.get('single_result'):done.append('predict')
     return list(dict.fromkeys(done))

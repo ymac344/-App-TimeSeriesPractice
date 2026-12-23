@@ -14,7 +14,7 @@ def button(at,name):
 
 
 @pytest.mark.parametrize('task',['Regression','Classification'])
-def test_launch_predict_and_delayed_outcome(task):
+def test_launch_predict_without_monitoring(task):
     data=sample_data(150,task=task).rename(columns={'target':'custom_outcome','feature_1':'temperature'})
     study=split_study(data,'custom_outcome',task)
     cfg=default_config(study)
@@ -45,12 +45,8 @@ with patch.object(st, 'file_uploader', side_effect=uploader):
     button(at,'Predict & record')
     event=at.session_state['events'][0]
     assert event['actual'] is None
-    if task=='Regression':
-        next(n for n in at.number_input if n.label=='Observed custom_outcome').set_value(-20.)
-    else:
-        next(n for n in at.selectbox if n.label=='Observed custom_outcome').set_value('Yes')
-    button(at,'Attach outcome')
-    assert at.session_state['events'][0]['actual']==(-20. if task=='Regression' else 'Yes')
-    assert next(m for m in at.metric if m.label=='Observed outcomes').value=='1'
+    assert [t.label for t in at.tabs]==['Predict one row','Process a batch']
+    assert not any('outcome' in b.label.lower() for b in at.button)
+    assert any(b.label=='Download predictions' for b in at.download_button)
     button(at,'Predict batch & record predictions')
     assert len(at.session_state['events'])==11

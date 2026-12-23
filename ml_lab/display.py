@@ -70,7 +70,7 @@ def dataframe(frame, **kwargs):
     return st.dataframe(frame, column_config=formats, **kwargs)
 
 
-def plot(fig, *, container=st, **kwargs):
+def plot(fig, *, container=st, report_title=None, record=True, **kwargs):
     """Format continuous values without changing categorical axes or integer counts."""
     for trace in fig.data:
         for axis in ("x", "y", "z"):
@@ -86,12 +86,12 @@ def plot(fig, *, container=st, **kwargs):
             trace.hovertemplate = trace.hovertemplate.replace("%{marker.color}", "%{marker.color:.3f}")
     if fig.layout.coloraxis.colorscale:
         fig.update_coloraxes(colorbar_tickformat=".3~f")
-    if st.session_state.get('study'):
+    if record and st.session_state.get('study'):
         stage=st.session_state.get('stage','')
         run=st.session_state.get('_plot_run','') if stage.startswith(('5','6')) else ''
         axes=' vs '.join(str(t) for t in (fig.layout.xaxis.title.text,fig.layout.yaxis.title.text) if t)
         fallback='Training correlations' if stage.startswith('3') else 'Pipeline'
-        title=fig.layout.title.text or axes or fallback
+        title=report_title or fig.layout.title.text or axes or fallback
         label=' · '.join(filter(None,(stage,run,fig.data[0].type if fig.data else '',title)))
         plots=st.session_state.setdefault('report_plots',{})
         spec=fig.to_json()

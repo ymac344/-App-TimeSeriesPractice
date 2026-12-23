@@ -13,7 +13,7 @@ PREFIXES = {
     'train': ('run_include_', 'run_benchmark_', 'run_tune_', 'run_values_', 'run_search_', 'run_iterations_',
               'run_sampling_', 'run_nn_', 'run_label', 'run_note', 'compare_run'),
     'final': ('test_choice', 'test_reason'),
-    'predict': ('pred_drift_feature', 'pred_compare_metric'),
+    'predict': ('pred_one_', 'pred_drift_feature', 'pred_compare_metric'),
 }
 OUTPUTS = {'cfg_feature_preview', 'cfg_formula_scores', 'cfg_lag_preview', 'cfg_lag_counts'}
 

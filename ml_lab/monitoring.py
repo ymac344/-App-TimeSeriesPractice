@@ -76,3 +76,41 @@ def show_monitoring(result):
         chart=pd.DataFrame([{'Dataset':row['Reference set'],'Score':row['Reference']} for _,row in selected.iterrows()]+[{'Dataset':'New labeled batch','Score':selected.iloc[0]['Batch']}])
         plot(px.bar(chart,x='Dataset',y='Score',title=metric+' · '+selected.iloc[0]['Preferred'].lower()+' is better'),width='stretch')
         st.download_button('Download performance comparison',comparison.to_csv(index=False).encode(),'performance_comparison.csv','text/csv')
+
+
+def batch_diagnostics(model, meta, frame, result):
+    """Optional diagnostics, kept separate from the prediction workflow."""
+    from ml_lab.artifacts import drift_report
+    from ml_lab.engine import metrics
+    from ml_lab.missing import replace_markers
+    drift=drift_report(meta,frame)
+    performance=None;label_error=None;labeled_n=0
+    if meta['target'] in frame:
+        labeled=replace_markers(frame.loc[result.index],meta['config'].get('missing_rules',{})).dropna(subset=[meta['target']]).copy()
+        if len(labeled)>=5:
+            try:
+                if meta['task']=='Classification':
+                    labeled[meta['target']]=labeled[meta['target']].astype(str)
+                    if not set(labeled[meta['target']]).issubset(set(model.classes_)):raise ValueError('Outcome labels contain classes unknown to this model.')
+                else:
+                    labeled[meta['target']]=pd.to_numeric(labeled[meta['target']],errors='raise')
+                    if not np.isfinite(labeled[meta['target']]).all():raise ValueError('Outcome labels must be finite numbers.')
+                performance=metrics(model,labeled,labeled[meta['target']],meta['task']);labeled_n=len(labeled)
+            except Exception as e:label_error=str(e)
+        else:label_error='Fewer than 5 nonmissing outcome labels; performance is not calculated.'
+    return {'predictions':result,'drift':drift,'performance':performance,'label_error':label_error,'model':meta['model'],'n':len(frame),
+        'labeled_n':labeled_n,'distributions':distribution_report(meta,frame),
+        'comparison':performance_comparison(meta,performance or {})}
+
+
+def show_batch_report(r, download_csv):
+    """Render a previously computed monitoring report."""
+    st.subheader('Monitoring against development-data reference')
+    dataframe(r['drift'],hide_index=True,width='stretch')
+    download_csv('Download monitoring report',r['drift'],'monitoring_report.csv')
+    st.caption('Review flags are heuristics: numeric mean shift > 0.5 reference SD (any change for constant features), category total variation > 0.2, or missingness increase > 10 percentage points. Small samples can trigger flags. Drift is not proof of worse accuracy.')
+    if r['performance']:
+        st.write('Performance on rows with observed outcomes');dataframe(pd.DataFrame([r['performance']]), hide_index=True)
+    else:st.info('No valid labeled performance estimate for this batch. Input drift alone cannot measure prediction error.')
+    show_monitoring(r)
+    if r['label_error']:st.warning(r['label_error'])

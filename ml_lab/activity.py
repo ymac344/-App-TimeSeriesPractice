@@ -23,7 +23,7 @@ def describe_change(reason,state):
         return f"Applied Quick settings with {len(cfg['numeric'])} numeric and {len(cfg['categorical'])} categorical predictors; numeric imputation: {cfg['imputation']}, scaling: {cfg['scaling']}, categorical encoding: {cfg['encoding']}."
     if reason=='Batch prediction completed':
         batch=state['batch_result']
-        return f"Predicted {batch['n']:,} rows with {batch['model']} and computed input drift diagnostics"+(' and labeled performance comparisons.' if batch.get('performance') else '; observed-target performance was unavailable.')
+        return f"Predicted {len(batch['predictions']):,} rows with {batch['model']}."
     if reason.startswith('Graph '):
         graph=state.get('graph_draft',{})
         labels={n['id']:n['label'] for n in graph.get('nodes',[])}

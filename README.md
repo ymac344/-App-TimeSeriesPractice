@@ -31,8 +31,6 @@ streamlit run serve_model.py --server.address 127.0.0.1 --server.port 8502
 
 The main workflow uses project persistence and CSV predictions; the Export screen offers a reloadable ZIP. The separate legacy Prediction Desk at http://localhost:8502 can still open existing compatible model ZIPs through **Launch uploaded model**. Its single-row form uses the model's feature names, numeric types, and categorical reference values. It also accepts CSV/XLSX batches and records predictions with unique prediction IDs.
 
-Attach observed outcomes individually or upload a CSV with `prediction_id` and `actual` columns; download an outcomes template from the monitoring tab. Regression outcomes may be any finite number; classification outcomes must match a learned class. Regression reports MAE/RMSE and classification reports accuracy and a confusion table. Download logs before loading another model or ending the session. Input columns in the log have an `input__` prefix to distinguish them from prediction metadata. Logs remain in session memory.
-
 ## Project details
 
 Choose **Create new project** or **Load project**. To resume from a different browser session, select the complete exported ZIP. **Project details** retains the active name and description. **Reset and start a new project** clears the active workspace. Save a ZIP first. A project contains its imported dataset, split/evaluation plan, missing-value rules, graph drafts, generated sklearn pipelines, fitted previews, EDA results, model searches, and final model. Meaningful actions save new workflow snapshots automatically; **Save workflow now** creates a manual snapshot. A green ✓ confirms the save and an amber ↻ indicates changes since the last manual save or ZIP download. Sidebar times use EST (UTC−05:00) year-round. Switching screens saves edited settings as drafts. Apply a pipeline or create a study explicitly to use those changes. Final-test consent resets when you leave that screen. On Streamlit Community Cloud, drafts share the temporary lifetime of the session.
@@ -62,10 +60,10 @@ Datasets are stored as Parquet; definitions and metadata use JSON; estimators us
 4. **Build pipeline:** open **By feature** to set a type, missing-value rule and processing steps for each predictor. Apply the pipeline before training.
 5. **Train & compare:** Baseline lists all benchmarks for the task, checked by default. Inspect Baseline to compare their scores. Its best result enters the leaderboard. Other models have their own tuning and search controls. Compare the resulting selection scores and best settings.
 6. **Final test:** commit one model, refit it on all development rows, and evaluate once on the reserved test. This freezes the study. Compare the original training and validation scores (or the cross-validation mean) with the refitted model and a reference baseline on the test set.
-7. **Predict & monitor:** predict on new raw-input batches and inspect input drift and available outcome metrics.
+7. **Predict:** enter a single observation, load a raw row for editing, or upload a batch for CSV predictions.
 8. **Export:** generate and download a project ZIP. The ZIP includes the complete activity log.
 
-The sidebar shows completed screens and the next available step. **Use dataset & configure evaluation** reveals Split & evaluation. **Create study** reveals Explore. Use **Continue to pipeline** to complete exploration, then apply or generate a pipeline to unlock training. Successful training, final evaluation and batch prediction unlock Final test, Predict & monitor and Export in turn. A loaded project opens at the first unfinished step. You can save a ZIP at any point in the sidebar using **Download project ZIP** below **Save workflow now**.
+The sidebar shows completed screens and the next available step. **Use dataset & configure evaluation** reveals Split & evaluation. **Create study** reveals Explore. Use **Continue to pipeline** to complete exploration, then apply or generate a pipeline to unlock training. Successful training, final evaluation and a single or batch prediction unlock Final test, Predict and Export in turn. A loaded project opens at the first unfinished step. You can save a ZIP at any point in the sidebar using **Download project ZIP** below **Save workflow now**.
 
 Workflow navigation shows ✓ for completed steps and ↻ for a draft or a completed step that needs review after an upstream change. Undoing a draft restores prior checkmarks. Applying a change leaves affected steps marked until you complete them again. Progress is stored with each workflow.
 
@@ -205,11 +203,13 @@ Tests cover holdout exclusion, fold-local preprocessing, group separation, all m
 
 Implementation references: [scikit-learn common pitfalls](https://scikit-learn.org/stable/common_pitfalls.html), [cross-validation](https://scikit-learn.org/stable/modules/cross_validation.html), [model persistence](https://scikit-learn.org/stable/model_persistence.html), and [Streamlit AppTest](https://docs.streamlit.io/develop/api-reference/app-testing/st.testing.v1.apptest).
 
-### Batch drift and performance comparisons
+### Predict one observation or a batch
 
-Predict & monitor plots reference vs batch missingness, distribution distance, and per-feature distribution comparisons. Numeric bins are fixed from development-data quantiles and stored in the model bundle; categorical charts include new categories. These descriptive diagnostics can identify input changes without outcome labels. They do not establish statistical significance or performance degradation. Older bundles remain usable with their existing summaries.
+In **7 · Predict**, use **Single observation** to enter the raw model inputs or expand **Browse raw observations**. Choose the original row number, starting at 1 after the header, and select **Load observation**. Edit any field and click **Predict observation**. The target is excluded. The model handles derived features, imputation, encoding and scaling. Classification shows probabilities when supported.
 
-With observed outcomes, batch metrics are compared with the saved training, validation, and test metrics, plus the cross-validation selection score when applicable. Regression uses MAE, RMSE and R²; classification uses accuracy, balanced accuracy, macro F1, log loss and binary ROC AUC where available. Training/validation describe the pre-refit candidate, while test/batch describe the final model. Comparison tables include metric direction and can be downloaded.
+Numeric and date histograms compare the current value with eligible training rows. The orange line marks the value, clipped to the nearest edge for outliers. The percentage counts valid training values at or below the input. Category and binary charts highlight the selected category and show its share of training rows. Changing the inputs hides a previous prediction until those values are scored.
+
+**Batch prediction** accepts raw CSV or XLSX files. Download the input template if needed. The ZIP includes the last single prediction in the report and the last batch in a CSV when available. Monitoring code remains available in `ml_lab/monitoring.py` for future use.
 
 ### Project activity log
 

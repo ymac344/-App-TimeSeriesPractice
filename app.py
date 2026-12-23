@@ -15,14 +15,14 @@ from sklearn.base import clone
 from sklearn.inspection import permutation_importance
 from sklearn.metrics import confusion_matrix
 from ml_lab.engine import (MODEL_NAMES, read_table, split_study, default_config, validate_config,
-                           train_candidate, final_fit, score_table, metrics, cv_splits)
+                           train_candidate, final_fit, score_table, cv_splits)
 from ml_lab.features import FeatureBuilder
-from ml_lab.artifacts import manifest, predict_batch, drift_report
+from ml_lab.artifacts import manifest, predict_batch
 from ml_lab.graph_ui import graph_builder
 from ml_lab.feature_ui import feature_editor
 from ml_lab.training_ui import training_page
 from ml_lab.export_ui import archive_controls, export_page
-from ml_lab.monitoring import distribution_report, performance_comparison, show_monitoring
+from ml_lab.prediction_ui import single_prediction
 from ml_lab.drafts import sync_controls, remember_controls, review_steps, clear_drafts
 from ml_lab.progress import WORKFLOW, STAGES, complete, invalidate_from, reset_dataset, inferred_progress, available_stages
 from ml_lab.project_ui import repository_page, save_project, activity_panel, save_indicator, sidebar_time
@@ -44,7 +44,7 @@ h1 {letter-spacing:-.04em;} h2 {letter-spacing:-.02em;}
 .callout {border-left:3px solid #00868f;padding:10px 16px;background:#eaf5f5;border-radius:0 8px 8px 0;margin:12px 0 20px;}
 </style>''',unsafe_allow_html=True)
 
-for k,v in {'study':None,'runs':[],'final':None,'config':None,'loaded':None,'batch_result':None,'study_number':0,'project':None}.items():
+for k,v in {'study':None,'runs':[],'final':None,'config':None,'loaded':None,'batch_result':None,'single_result':None,'study_number':0,'project':None}.items():
     if k not in st.session_state:st.session_state[k]=v
 S=st.session_state
 if not os.environ.get("ML_LAB_PROJECTS_DIR"):
@@ -81,7 +81,7 @@ def csv_bytes(df):
 def download_csv(label,df,name):st.download_button(label,csv_bytes(df),name,'text/csv')
 
 def clear_study(study,label):
-    S.study=study;S.study['source']=label;S.study.setdefault('study_id',uuid.uuid4().hex);S.study_number+=1;S.runs=[];S.final=None;S.loaded=None;S.batch_result=None
+    S.study=study;S.study['source']=label;S.study.setdefault('study_id',uuid.uuid4().hex);S.study_number+=1;S.runs=[];S.final=None;S.loaded=None;S.batch_result=None;S.single_result=None
     S.config=default_config(study)
     invalidate_from(S,'explore')
     S.pending_edits.pop('split',None)
@@ -95,9 +95,9 @@ def clear_study(study,label):
         if k.startswith(('cfg_','run_','compare_','test_','pred_','artifact_','eda_','missing_','graph_','generated_')):del S[k]
 
 with st.sidebar:
-    st.markdown('### ML Workflow Practice')
+    st.markdown('### ML Workflow Practice',help='Complete each step to reveal the next one. ✓ means complete. ↻ means review after a change.')
     workflow_labels={label:label+(' ↻' if key in review else ' ✓' if key in S.completed_steps else '') for key,label in WORKFLOW}
-    stage=st.radio('Modeling workflow',available,format_func=workflow_labels.__getitem__,key='stage',help='Complete each step to reveal the next one. ✓ means complete. ↻ means review after a change.')
+    stage=st.radio('Modeling workflow',available,format_func=workflow_labels.__getitem__,key='stage',label_visibility='collapsed',help=None)
     if S.project:
         if any(key in review for key,label in WORKFLOW if label in available):st.caption('↻ Needs review after changes')
         if S.pending_edits:st.caption('Drafts autosave when you switch screens. Confirm changes on each screen to use them.')
@@ -295,7 +295,7 @@ def missing_values_panel(study):
                 updated=apply_study_markers(study,proposed)
                 S.study=updated
                 S.config={**S.config,'missing_rules':updated['missing_rules']}
-                S.runs=[];S.final=None;S.loaded=None;S.batch_result=None
+                S.runs=[];S.final=None;S.loaded=None;S.batch_result=None;S.single_result=None
                 for key in list(S):
                     if key.startswith(('eda_','cfg_','run_','compare_','test_','pred_','artifact_','graph_preview','graph_schemas','generated_')):del S[key]
                 clear_drafts(S,('explore','pipeline','train','final'))
@@ -528,7 +528,7 @@ def final_page():
         if st.button('Lock model & evaluate final test',type='primary',disabled=not confirm):
             try:
                 with st.spinner('Refitting selected pipeline and evaluating the final test…'):
-                    result=final_fit(study,selected);result['reasoning']=reasoning;S.final=result;S.loaded=None;S.batch_result=None
+                    result=final_fit(study,selected);result['reasoning']=reasoning;S.final=result;S.loaded=None;S.batch_result=None;S.single_result=None
                     clear_drafts(S,('explore','pipeline','train','final'))
                     invalidate_from(S,'predict')
                     complete(S,'pipeline','train','final')
@@ -548,18 +548,18 @@ def final_page():
     plot_diagnostics(final['pipeline'],test,study['target'],study['task'])
     predictions=pd.DataFrame({'row_id':test_ids,'actual':test[study['target']].to_numpy(),'prediction':final['predictions']})
     download_csv('Download final test predictions',predictions,'final_test_predictions.csv')
-    if st.button('Continue to prediction & monitoring',type='primary'):go_stage(5)
+    if st.button('Continue to prediction',type='primary'):go_stage(5)
 
 
 def active_model():
     if S.loaded:return S.loaded
-    if S.final:return S.final['pipeline'],manifest(S.study,S.final)
+    if S.final:return S.final['pipeline'],manifest(S.study,S.final,include_profile=False)
     return None
 
 
 def prediction_page():
-    st.header('7 · Predict from uploaded data')
-    teach('A saved pipeline applies its learned transformations to raw inputs. Monitor input quality and changes in distributions; measure predictive performance only when real outcome labels are available.')
+    st.header('7 · Predict')
+    teach('Use the final model to predict one observation or upload a batch. Enter values in the original units. The saved pipeline handles preprocessing.')
     active=active_model()
     if active is None:st.info('Complete final test evaluation, or open a saved project with a finalized model, to predict on new data.');return
     model,meta=active
@@ -575,9 +575,17 @@ def prediction_page():
                 kind = f"binary (0 = {rule['levels'][0]}, 1 = {rule['levels'][1]})"
             schema.append({'Column': column, 'Type': kind})
         dataframe(pd.DataFrame(schema),hide_index=True)
+    if S.study:
+        one,batch=st.tabs(['Single observation','Batch prediction'],key='pred_tabs')
+        with one:single_prediction(S.study,model,meta,save_project)
+        with batch:batch_prediction(model,meta)
+    else:batch_prediction(model,meta)
+
+
+def batch_prediction(model,meta):
     frame=None
-    file=st.file_uploader('Prediction file',type=['csv','xlsx'],key='pred_upload',help='Upload raw predictors with the same column names as training. Include the target to measure performance.')
-    st.caption('Upload a CSV or Excel file with the required input columns, run predictions, and download the results as CSV. Include the target column optionally to compare observed outcomes with predictions.')
+    file=st.file_uploader('Prediction file',type=['csv','xlsx'],key='pred_upload',help='Upload raw predictors with the same column names as training. The target is optional.')
+    st.caption('Upload a CSV or Excel file with the required input columns, run predictions, and download the results as CSV.')
     if file:
         try:frame=read_table(file.getvalue(),file.name)
         except Exception as e:st.error(str(e))
@@ -589,24 +597,7 @@ def prediction_page():
             try:
                 result=predict_batch(model,meta,frame)
                 if result.empty:raise ValueError('Every row was excluded by the missing-value rules.')
-                drift=drift_report(meta,frame)
-                performance=None;label_error=None;labeled_n=0
-                if meta['target'] in frame:
-                    labeled=replace_markers(frame.loc[result.index],meta['config'].get('missing_rules',{})).dropna(subset=[meta['target']]).copy()
-                    if len(labeled)>=5:
-                        try:
-                            if meta['task']=='Classification':
-                                labeled[meta['target']]=labeled[meta['target']].astype(str)
-                                if not set(labeled[meta['target']]).issubset(set(model.classes_)):raise ValueError('Outcome labels contain classes unknown to this model.')
-                            else:
-                                labeled[meta['target']]=pd.to_numeric(labeled[meta['target']],errors='raise')
-                                if not np.isfinite(labeled[meta['target']]).all():raise ValueError('Outcome labels must be finite numbers.')
-                            performance=metrics(model,labeled,labeled[meta['target']],meta['task']);labeled_n=len(labeled)
-                        except Exception as e:label_error=str(e)
-                    else:label_error='Fewer than 5 nonmissing outcome labels; performance is not calculated.'
-                S.batch_result={'predictions':result,'drift':drift,'performance':performance,'label_error':label_error,'model':meta['model'],'n':len(frame),
-                    'labeled_n':labeled_n,'distributions':distribution_report(meta,frame),
-                    'comparison':performance_comparison(meta,performance or {})}
+                S.batch_result={'predictions':result,'model':meta['model'],'n':len(frame)}
                 invalidate_from(S,'export')
                 complete(S,'predict')
                 save_project('Batch prediction completed')
@@ -615,19 +606,9 @@ def prediction_page():
         r=S.batch_result
         st.subheader(f"Last completed batch · {r['n']} rows · {r['model']}")
         if len(r['predictions']) < r['n']:
-            st.info(f"{r['n']-len(r['predictions'])} rows excluded from prediction. Drift covers the full upload.")
+            st.info(f"{r['n']-len(r['predictions'])} rows excluded from prediction.")
         dataframe(r['predictions'].head(100),hide_index=True,width='stretch')
         download_csv('Download batch predictions',r['predictions'],'batch_predictions.csv')
-        st.subheader('Monitoring against development-data reference')
-        dataframe(r['drift'],hide_index=True,width='stretch')
-        download_csv('Download monitoring report',r['drift'],'monitoring_report.csv')
-        st.caption('Review flags are heuristics: numeric mean shift > 0.5 reference SD (any change for constant features), category total variation > 0.2, or missingness increase > 10 percentage points. Small samples can trigger flags. Drift is not proof of worse accuracy.')
-        if r['performance']:
-            st.write('Performance on rows with observed outcomes');dataframe(pd.DataFrame([r['performance']]), hide_index=True)
-        else:st.info('No valid labeled performance estimate for this batch. Input drift alone cannot measure prediction error.')
-        show_monitoring(r)
-        if r['label_error']:st.warning(r['label_error'])
-    st.caption('Use your saved model on new files here; prediction results and monitoring reports can be downloaded as CSV.')
 
 
 pages=[repository_page,dataset_page,split_page,explore_page,pipeline_page,train_page,final_page,prediction_page,export_page]

@@ -24,6 +24,7 @@ STATE_KEYS = (
     "config",
     "loaded",
     "batch_result",
+    "single_result",
     "study_number",
     "source_data",
     "selected_data",
