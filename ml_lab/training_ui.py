@@ -1,6 +1,7 @@
 """Independent model cards and protocol-aware grid/randomized searches."""
 import json
 import numpy as np
+from ml_lab.feature_steps import filtered_study
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -122,6 +123,10 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
         st.subheader('Hyperparameter search results')
         dataframe(pd.DataFrame(run['search_results']).sort_values('Rank'),hide_index=True,width='stretch')
         st.caption(f"{run['search_method']} · {run['search_candidates']} candidate(s) · {run['evaluation']}")
+    original_rows = len(study['train']) + len(study['val'])
+    study = filtered_study(study, run['config'])
+    if len(study['train']) + len(study['val']) != original_rows:
+        st.caption(f"After exclusions · {len(study['train'])} training rows · {len(study['val'])} validation rows. Compare scores on equivalent samples.")
     if run.get('evaluation',mode)=='Cross-validation' or len(run['cv_scores'])>1:
         plot(px.bar(pd.DataFrame({'Fold':np.arange(1,len(run['cv_scores'])+1),'Score':run['cv_scores']}),x='Fold',y='Score',title='Cross-validation '+run['cv_metric'],color_discrete_sequence=['#00868f']),width='stretch')
         folds=cv_splits(study,run['folds'],run['repeats'])

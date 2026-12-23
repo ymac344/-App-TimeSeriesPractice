@@ -61,3 +61,44 @@ def test_data_entry_widgets_have_help():
         for call in ast.walk(ast.parse(file.read_text())):
             if isinstance(call, ast.Call) and getattr(call.func, "attr", "") in widgets:
                 assert any(k.arg == "help" for k in call.keywords), (file, call.lineno)
+
+
+def test_date_parts_and_training_only_replacement():
+    spec = dict(missing="Most frequent", steps=[], date_parts={
+        "Year": "Numerical", "Month": "Binary", "Day of week": "Numerical", "Day of month": "Ignored"})
+    builder = FeatureSteps([], ["when"], {"when": spec}, [])
+    builder.fit(pd.DataFrame({"when": ["2024-01-01", "2024-01-01", "2024-01-02"]}))
+    out = builder.transform(pd.DataFrame({"when": ["bad date", "2023-12-31"]}))
+    assert out.when_year.tolist() == [2024, 2023]
+    assert out.when_day_of_week.tolist() == [1, 7]
+    assert "when_day_of_month" not in out
+    assert sum(out[f"when_month_bit{i}"]*2**i for i in range(4)).tolist() == [1,12]
+
+
+@pytest.mark.parametrize("evaluation", ["Validation set", "Cross-validation"])
+def test_missing_exclusion_stays_aligned(evaluation):
+    from ml_lab.artifacts import predict_batch
+    from ml_lab.feature_steps import filtered_study
+    frame = pd.DataFrame({"day": pd.date_range("2023-01-01", periods=100).astype(str),
+                          "x": np.arange(100.), "target": np.arange(100.)*2})
+    frame.loc[::6, "x"] = np.nan
+    frame.loc[::7, "day"] = "invalid"
+    study = split_study(frame, "target", "Regression", evaluation=evaluation, folds=3)
+    cfg = default_config(study)
+    cfg.update(graph=None,feature_rules={"x":dict(missing="Exclude row",steps=["Standard"]),
+               "day":dict(missing="Exclude row",steps=[], date_parts={"Day of month":"Numerical"})},
+               formulas=[])
+    filtered = filtered_study(study,cfg,("train","val","test"))
+    for part in ("train","val","test"):
+        expected = [i for i in study[part] if i%6 and i%7]
+        assert list(filtered[part]) == expected
+    run=train_search(study,cfg,'Linear / logistic',{'alpha':[.1]})
+    final=final_fit(study,run)
+    meta=manifest(study,final)
+    assert meta["test_rows"] == len(filtered["test"])
+    np.testing.assert_array_equal(final["test_ids"], filtered["test"])
+    model, saved = load_bundle(export_bundle(final["pipeline"],meta))
+    batch = predict_batch(model,saved,frame.iloc[study["test"]])
+    assert list(batch.index) == list(filtered["test"])
+    np.testing.assert_allclose(batch.prediction, final["predictions"])
+    assert len(study["test"]) == 20

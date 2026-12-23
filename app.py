@@ -507,9 +507,12 @@ def final_page():
     st.write(final['reasoning'])
     dataframe(pd.DataFrame([{'Model':'Selected model',**final['metrics']},{'Model':'Baseline',**final['baseline_metrics']}]),hide_index=True,width='stretch')
     st.caption('Both models were refitted on all development rows. Differences from selection scores reflect the refit and a different sample. Repeated tuning after seeing this test would make it part of model selection.')
-    test=study['data'].iloc[study['test']]
+    test_ids=final.get('test_ids',study['test'])
+    test=study['data'].iloc[test_ids]
+    if len(test_ids)!=len(study['test']):
+        st.caption(f"Scored {len(test_ids)} of {len(study['test'])} test rows after missing-value exclusions.")
     plot_diagnostics(final['pipeline'],test,study['target'],study['task'])
-    predictions=pd.DataFrame({'row_id':study['test'],'actual':test[study['target']].to_numpy(),'prediction':final['predictions']})
+    predictions=pd.DataFrame({'row_id':test_ids,'actual':test[study['target']].to_numpy(),'prediction':final['predictions']})
     download_csv('Download final test predictions',predictions,'final_test_predictions.csv')
     if st.button('Continue to prediction & monitoring',type='primary'):go_stage(5)
 
@@ -527,7 +530,7 @@ def prediction_page():
     if active is None:st.info('Complete final test evaluation, or open a saved project with a finalized model, to predict on new data.');return
     model,meta=active
     st.caption(f"Active model: {meta['model']} · Target: {meta['target']} · Fitted on {meta['fit_partition']}")
-    with st.expander('Required input schema'):dataframe(pd.DataFrame({'Column':meta['features'],'Type':['numeric' if c in meta['config']['numeric'] else 'categorical' for c in meta['features']]}),hide_index=True)
+    with st.expander('Required input schema'):dataframe(pd.DataFrame({'Column':meta['features'],'Type':['numeric' if c in meta['config']['numeric'] else 'date' if 'date_parts' in meta['config'].get('feature_rules',{}).get(c,{}) else 'categorical' for c in meta['features']]}),hide_index=True)
     frame=None
     file=st.file_uploader('Prediction file',type=['csv','xlsx'],key='pred_upload',help='Upload raw predictors with the same column names as training. Include the target to measure performance.')
     st.caption('Upload a CSV or Excel file with the required input columns, run predictions, and download the results as CSV. Include the target column optionally to compare observed outcomes with predictions.')
@@ -540,10 +543,12 @@ def prediction_page():
         dataframe(frame.head(15),hide_index=True,width='stretch')
         if st.button('Run batch prediction',type='primary'):
             try:
-                result=predict_batch(model,meta,frame);drift=drift_report(meta,frame)
+                result=predict_batch(model,meta,frame)
+                if result.empty:raise ValueError('Every row was excluded by the missing-value rules.')
+                drift=drift_report(meta,frame)
                 performance=None;label_error=None;labeled_n=0
                 if meta['target'] in frame:
-                    labeled=replace_markers(frame,meta['config'].get('missing_rules',{})).dropna(subset=[meta['target']]).copy()
+                    labeled=replace_markers(frame.loc[result.index],meta['config'].get('missing_rules',{})).dropna(subset=[meta['target']]).copy()
                     if len(labeled)>=5:
                         try:
                             if meta['task']=='Classification':
@@ -564,6 +569,8 @@ def prediction_page():
     if S.batch_result:
         r=S.batch_result
         st.subheader(f"Last completed batch · {r['n']} rows · {r['model']}")
+        if len(r['predictions']) < r['n']:
+            st.info(f"{r['n']-len(r['predictions'])} rows excluded from prediction. Drift covers the full upload.")
         dataframe(r['predictions'].head(100),hide_index=True,width='stretch')
         download_csv('Download batch predictions',r['predictions'],'batch_predictions.csv')
         st.subheader('Monitoring against development-data reference')

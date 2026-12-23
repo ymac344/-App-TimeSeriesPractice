@@ -5,6 +5,7 @@ import platform
 import zipfile
 from datetime import datetime, timezone
 import numpy as np
+from ml_lab.feature_steps import eligible_rows, filtered_study
 import pandas as pd
 import sklearn
 import skops
@@ -44,6 +45,7 @@ def profile(frame, cfg):
 
 def manifest(study,final):
     c=final['candidate'];cfg=c['config']
+    study=filtered_study(study,cfg,('train','val','test'))
     return {'format_version':FORMAT_VERSION,'created_utc':datetime.now(timezone.utc).isoformat(),
             'versions':{'python':platform.python_version(),'sklearn':sklearn.__version__,'numpy':np.__version__,'skops':skops.__version__},
             'task':study['task'],'target':study['target'],'features':cfg['graph']['input_columns'] if cfg.get('graph') is not None else cfg['numeric']+cfg['categorical'],'config':cfg,
@@ -99,7 +101,10 @@ def checked_load_skops(payload):
 def predict_batch(model,meta,frame):
     missing=set(meta['features'])-set(frame)
     if missing:raise ValueError('Missing required columns: '+', '.join(sorted(missing)))
+    frame = frame.iloc[eligible_rows(frame, meta.get("config", {}))]
     out=frame.copy()
+    if out.empty:
+        return out.assign(prediction=pd.Series(dtype=float))
     out['prediction']=model.predict(frame)
     if hasattr(model,'predict_proba'):
         prob=model.predict_proba(frame)

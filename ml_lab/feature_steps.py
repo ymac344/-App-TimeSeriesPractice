@@ -17,7 +17,7 @@ SCALERS = {"Standard": StandardScaler, "Min–max": MinMaxScaler,
 MATH = {"Signed log": lambda x: np.sign(x) * np.log1p(np.abs(x)),
         "Square": np.square, "Square root": np.sqrt, "Absolute": np.abs,
         "Natural log": np.log, "Reciprocal": np.reciprocal}
-FILL = {"Keep missing": None, "Mean": "mean", "Median": "median",
+FILL = {"Keep missing": None, "Exclude row": None, "Mean": "mean", "Median": "median",
         "Most frequent": "most_frequent", "Zero": "constant", "Missing label": "constant"}
 
 
@@ -87,6 +87,79 @@ def formula_values(text, inputs):
     return np.where(np.isfinite(result), result, np.nan)
 
 
+DATE_PARTS = {"Year": ("year", 14), "Month": ("month", 4),
+              "Day of week": ("day_of_week", 3), "Day of month": ("day", 5)}
+
+
+def parse_dates(series):
+    # Parse separately by value so a batch's first row cannot change the format.
+    return pd.to_datetime(series.astype("string"), format="mixed", errors="coerce", utc=True)
+
+
+def date_outputs(name, spec, raw, fitted, fitting):
+    dates = parse_dates(raw)
+    if spec["missing"] == "Most frequent":
+        key = "date:" + name
+        if fitting:
+            modes = dates.mode()
+            if modes.empty:
+                raise ValueError(f"{name}: no valid dates for imputation.")
+            fitted[key] = modes.iloc[0].isoformat()
+        dates = dates.fillna(pd.Timestamp(fitted[key]))
+    for part, (attribute, width) in DATE_PARTS.items():
+        mode = spec["date_parts"].get(part, "Ignored")
+        if mode == "Ignored":
+            continue
+        values = getattr(dates.dt, attribute).to_numpy(dtype=float, na_value=np.nan)
+        if part == "Day of week":
+            values += 1
+        prefix = name + "_" + part.lower().replace(" ", "_")
+        if mode == "Numerical":
+            yield prefix, values
+        elif mode == "Binary":
+            for bit in range(width):
+                yield f"{prefix}_bit{bit}", (values // (2 ** bit)) % 2
+        else:
+            raise ValueError(f"Invalid date encoding for {name}.")
+
+
+def eligible_rows(frame, cfg):
+    """A deterministic pre-fit mask shared by training, scoring and batch prediction."""
+    keep = np.ones(len(frame), dtype=bool)
+    rules = cfg.get("feature_rules", {})
+    formulas = cfg.get("formulas", [])
+    if not any(s["missing"] == "Exclude row" for s in [*rules.values(), *formulas]):
+        return keep
+    base = FeatureBuilder(cfg["numeric"], cfg["categorical"],
+                          missing_rules=cfg.get("missing_rules"))._base(frame)
+    for name, spec in rules.items():
+        if spec["missing"] == "Exclude row":
+            series = parse_dates(base[name]) if "date_parts" in spec else base[name]
+            keep &= series.notna().to_numpy()
+    if any(s["missing"] == "Exclude row" for s in formulas):
+        inputs = {c: base[c].to_numpy(dtype=float) for c in cfg["numeric"]}
+        for spec in formulas:
+            values = formula_values(spec["formula"], inputs)
+            inputs[spec["name"]] = values
+            if spec["missing"] == "Exclude row":
+                keep &= np.isfinite(values)
+    return keep
+
+
+def filtered_study(study, cfg, parts=("train", "val")):
+    """Keep the original positions and split membership for each experiment."""
+    result = study.copy()
+    for part in parts:
+        ids = np.asarray(study[part], dtype=int)
+        if not len(ids):
+            continue
+        mask = eligible_rows(study["data"].iloc[ids], cfg)
+        result[part] = ids[mask]
+        if not mask.any():
+            raise ValueError(f"Missing-value rules exclude every row in {part}.")
+    return result
+
+
 class FeatureSteps(FeatureBuilder):
     """Fit each imputer and each ordered processing step on the current fold."""
     def __init__(self, numeric, categorical, rules, formulas, missing_rules=None):
@@ -102,6 +175,12 @@ class FeatureSteps(FeatureBuilder):
         specs = [(c, self.rules[c]) for c in self.numeric + self.categorical]
         for name, spec in specs + [(f["name"], f) for f in self.formulas]:
             categorical = name in self.categorical
+            if "date_parts" in spec:
+                for label, column in date_outputs(name, spec, base[name], self.fitted_, fitting):
+                    if label in outputs:
+                        raise ValueError(f"Duplicate output {label}. Rename a feature.")
+                    outputs[label] = column
+                continue
             if "formula" in spec:
                 try:
                     raw = formula_values(spec["formula"], inputs)
@@ -149,6 +228,10 @@ class FeatureSteps(FeatureBuilder):
                 if label in outputs:
                     raise ValueError(f"Duplicate output {label}. Rename a feature.")
                 outputs[str(label)] = column
+        if not outputs:
+            raise ValueError("Select at least one predictor or date part.")
+        if len(outputs) * len(X) > 5_000_000:
+            raise ValueError("Too many output cells. Choose fewer encodings.")
         return pd.DataFrame(outputs, index=X.index)
 
     def fit_transform(self, X, y=None):

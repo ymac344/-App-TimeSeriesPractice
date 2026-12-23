@@ -4,6 +4,7 @@ import json
 import time
 import warnings
 import numpy as np
+from ml_lab.feature_steps import filtered_study
 import pandas as pd
 from sklearn.base import clone
 from sklearn.compose import ColumnTransformer
@@ -237,6 +238,7 @@ def cv_splits(study, folds, repeats=1):
 
 def train_candidate(study,cfg,name,params,folds=5,repeats=1):
     validate_config(study,cfg)
+    study=filtered_study(study,cfg)
     train, val = [study['data'].iloc[study[x]] for x in ['train','val']]
     target, task = study['target'],study['task']
     pipeline = make_pipeline(cfg,task,name,params,study['seed'])
@@ -255,13 +257,14 @@ def train_candidate(study,cfg,name,params,folds=5,repeats=1):
 def final_fit(study,candidate):
     if study['fingerprint']!=candidate['fingerprint']:
         raise ValueError('This candidate belongs to a different study.')
+    study=filtered_study(study,candidate["config"],("train","val","test"))
     dev=study['data'].iloc[np.concatenate([study['train'],study['val']])]
     test=study['data'].iloc[study['test']]
     model=clone(candidate['pipeline']).fit(dev,dev[study['target']])
     baseline=make_pipeline(candidate['config'],study['task'],'Baseline',{},study['seed']).fit(dev,dev[study['target']])
     return dict(pipeline=model,metrics=metrics(model,test,test[study['target']],study['task']),
                 baseline_metrics=metrics(baseline,test,test[study['target']],study['task']),
-                predictions=model.predict(test),candidate=candidate,reference=dev.copy())
+                predictions=model.predict(test),test_ids=study['test'],candidate=candidate,reference=dev.copy())
 
 def score_table(runs):
     rows=[]

@@ -16,6 +16,9 @@ def example_state(graph=False,finalized=True):
     rng=np.random.default_rng(4)
     x=rng.normal(size=80)
     data=pd.DataFrame({'x':x,'z':rng.normal(size=80),'target':(x>0).astype(str) if graph else x*2})
+    if graph == 'features':
+        data['date'] = pd.date_range('2024-01-01', periods=len(data)).astype(str)
+        data.loc[::8, 'date'] = None
     study=split_study(data,'target','Classification' if graph else 'Regression',evaluation='Cross-validation' if graph else 'Validation set',folds=3)
     cfg=default_config(study)
     if graph:
@@ -25,6 +28,7 @@ def example_state(graph=False,finalized=True):
     if graph == 'features':
         cfg.update(graph=None,feature_rules={c:dict(missing='Median',steps=['Standard']) for c in ['x','z']},
                    formulas=[dict(name='combined',formula=r'\sqrt{x^2+z^2}',missing='Zero',steps=['Robust'])])
+        cfg['feature_rules']['date'] = dict(missing='Exclude row',steps=[],date_parts={'Month':'Binary','Year':'Numerical'})
     run=train_search(study,cfg,'Linear / logistic',{'C':[.5,1.]} if graph else {'alpha':[.1,1.]})
     run.update(id='R01',label='Trial',note='A documented experiment')
     state={'study':study,'config':cfg,'source_data':data,'runs':[run]}
@@ -47,8 +51,20 @@ def test_notebook_runs_in_clean_directory_without_project_imports(tmp_path,graph
     kernels=tmp_path/'jupyter'/'kernels'/'export-test';kernels.mkdir(parents=True)
     (kernels/'kernel.json').write_text(json.dumps({'argv':[sys.executable,'-m','ipykernel_launcher','-f','{connection_file}'],'display_name':'Export test','language':'python'}))
     notebook['metadata']['kernelspec']['name']='export-test'
+    # The public batch API applies the saved row mask before calling the sklearn estimator.
+    from ml_lab.artifacts import manifest, predict_batch
+    meta = manifest(state['study'], state['final'])
+    expected = predict_batch(state['final']['pipeline'], meta, state['study']['data'])
+    verify = f"""assert final_model is not None
+cfg = work['final']['candidate']['config']
+batch = predict_batch(final_model, dict(config=cfg, features={meta['features']!r}), study['data'])
+assert batch.index.tolist() == {expected.index.tolist()!r}
+assert batch.prediction.tolist() == {expected.prediction.tolist()!r}
+import sys
+assert not any(name == 'ml_lab' or name.startswith('ml_lab.') for name in sys.modules)
+"""
     notebook['cells'].append({'cell_type':'code','id':'verification','metadata':{},'execution_count':None,'outputs':[],
-        'source':"assert final_model is not None\nassert final_model.predict(study['data']).tolist() == "+repr(state['final']['pipeline'].predict(state['study']['data']).tolist())+"\nimport sys\nassert not any(name == 'ml_lab' or name.startswith('ml_lab.') for name in sys.modules)\n"})
+        'source':verify})
     path=tmp_path/'workflow.ipynb';path.write_text(json.dumps(notebook))
     script="import nbformat; from nbclient import NotebookClient; n=nbformat.read('workflow.ipynb',as_version=4); nbformat.validate(n); NotebookClient(n,timeout=120,kernel_name='export-test').execute()"
     env={**os.environ,'JUPYTER_PATH':str(tmp_path/'jupyter')};env.pop('PYTHONPATH',None)

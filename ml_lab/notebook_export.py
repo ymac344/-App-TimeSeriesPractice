@@ -151,7 +151,8 @@ if work.get('graph_draft'):
 if study is not None and work.get('config'):
     preview_pipeline=make_pipeline(work['config'],study['task'],'Baseline',{},study['seed'])[:-1]
     try:
-        transformed=preview_pipeline.fit_transform(train,train[study['target']])
+        preview_rows=study['data'].iloc[filtered_study(study,work['config'],('train',))['train']]
+        transformed=preview_pipeline.fit_transform(preview_rows,preview_rows[study['target']])
         print('Training preview shape:',transformed.shape)
         display(pd.DataFrame(transformed).head())
     except (ValueError,TypeError) as error:
@@ -162,7 +163,8 @@ if study is not None and work.get('config'):
     pipeline=make_pipeline(record['config'],study['task'],record['name'],record.get('params',{}),study['seed'])
     if record.get('model_parameters'):
         pipeline.named_steps['model'].set_params(**record['model_parameters'])
-    return pipeline.fit(train,train[study['target']])
+    rows=study['data'].iloc[filtered_study(study,record['config'])['train']]
+    return pipeline.fit(rows,rows[study['target']])
 
 replayed_models={}
 replayed_scores=[]
@@ -176,23 +178,26 @@ if study is not None and work['runs']:
             fitted=replay['pipeline']
         else: fitted=fit_record(record)
         replayed_models[identifier]=fitted
-        row={'Experiment':identifier,'Model':record['name'],**{'Training '+key:value for key,value in metrics(fitted,train,train[study['target']],study['task']).items()}}
+        selected=filtered_study(study,record['config'])
+        training=study['data'].iloc[selected['train']]
+        row={'Experiment':identifier,'Model':record['name'],**{'Training '+key:value for key,value in metrics(fitted,training,training[study['target']],study['task']).items()}}
         if len(study['val']):
-            validation=study['data'].iloc[study['val']]
+            validation=study['data'].iloc[selected['val']]
             row.update({'Validation '+key:value for key,value in metrics(fitted,validation,validation[study['target']],study['task']).items()})
         replayed_scores.append(row)
     display(pd.DataFrame(replayed_scores))
     display(pd.DataFrame([{'Experiment':r.get('id'),'Label':r.get('label'),'Notes':r.get('note'),'Selected parameters':r.get('params')} for r in work['runs']]))
 else: print('No completed model experiments were saved.')
 ''')
-    md('## 7. Final evaluation\n\nThis section replays a final evaluation **only if the test was already revealed in the exported workflow**. The committed model is refitted on development rows, then evaluated on the original test rows. If there is no committed model, the test stays untouched. Repeated evaluation must not be used for further model selection.')
+    md('## 7. Final evaluation\n\nThis section replays a final evaluation **only if the test was already revealed in the exported workflow**. The committed model is refitted on development rows, then evaluated on eligible rows in the original test split. If there is no committed model, the test stays untouched. Repeated evaluation must not be used for further model selection.')
     code('''final_model=None
 if study is not None and work.get('final'):
     committed=work['final']['candidate']
     final_model=fit_record(committed)
-    development=study['data'].iloc[np.concatenate([study['train'],study['val']])]
+    selected=filtered_study(study,committed['config'],('train','val','test'))
+    development=study['data'].iloc[np.concatenate([selected['train'],selected['val']])]
     final_model.fit(development,development[study['target']])
-    test=study['data'].iloc[study['test']]
+    test=study['data'].iloc[selected['test']]
     display(pd.DataFrame([{'Result':'Saved final test',**work['final']['metrics']},
         {'Result':'Replayed final test',**metrics(final_model,test,test[study['target']],study['task'])}]))
     print('Selection reasoning:',work['final'].get('reasoning',''))
@@ -208,7 +213,7 @@ if study is not None and work.get('final'):
         px.imshow(matrix,x=classes,y=classes,text_auto=True,labels={'x':'Predicted','y':'Actual'},title='Final-test confusion matrix').show()
 else: print('No final model was committed; the test has not been evaluated here.')
 ''')
-    md('## 8. Predictions and monitoring\n\nSaved batch predictions, drift summaries, and labeled performance comparisons are included below. To predict on another CSV, set `NEW_CSV` to its path. Predictions use the full fitted preprocessing pipeline. Input drift alone is not evidence of performance degradation; observed target labels are required to measure prediction quality.')
+    md('## 8. Predictions and monitoring\n\nSaved batch predictions, drift summaries, and labeled performance comparisons are included below. To predict on another CSV, set `NEW_CSV` to its path. Use `predict_batch` for new data so row exclusions run before the fitted estimator. Predictions retain the original row index. Predictions use the full fitted preprocessing pipeline. Input drift alone is not evidence of performance degradation; observed target labels are required to measure prediction quality.')
     code('''batch=work.get('batch_result')
 if batch:
     for name in ('predictions','drift','distributions','comparison'):

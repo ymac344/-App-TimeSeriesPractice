@@ -403,3 +403,39 @@ def test_feature_editor_training_and_restore():
     next(b for b in resumed.button if b.label=='Apply pipeline').click().run()
     assert any('Unknown input' in e.value for e in resumed.error)
     assert resumed.session_state['config']['formulas'][0]['formula']==r'\sqrt{[feature_1]^2}'
+
+
+def test_date_and_exclusion_editor():
+    import pandas as pd
+    from ml_lab.artifacts import manifest
+    from ml_lab.engine import final_fit
+    from ml_lab.search import train_search
+    data = pd.DataFrame({"when": pd.date_range("2024-01-01", periods=100).astype(str),
+                         "skip": range(100), "omit": range(100), "target": range(100)})
+    data.loc[::10, "when"] = "bad date"
+    at = uploaded_app(data)
+    click(at, "Create study")
+    click(at, "Continue to pipeline")
+    assert all(at.checkbox(key=f"cfg_feature_{i}_include").value for i in range(4))
+    assert at.checkbox(key="cfg_feature_3_include").disabled
+    at.checkbox(key="cfg_feature_1_include").uncheck()
+    at.selectbox(key="cfg_feature_2Numeric_fill").set_value("Exclude column")
+    at.selectbox(key="cfg_feature_0_type").set_value("Date").run()
+    healthy(at)
+    for i in range(4):
+        assert at.selectbox(key=f"cfg_feature_0Date{i}").value == "Ignored"
+    at.selectbox(key="cfg_feature_0Date1").set_value("Binary")
+    at.selectbox(key="cfg_feature_0Date2").set_value("Numerical")
+    at.selectbox(key="cfg_feature_0Date_fill").set_value("Exclude row")
+    click(at, "Apply pipeline")
+    assert sum(at.session_state["cfg_dropped"]) == 10
+    assert len(at.session_state["cfg_feature_preview"].columns) == 5
+    resumed=AppTest.from_file(str(APP),default_timeout=120).run()
+    click(resumed,"Open selected project")
+    stage(resumed,2)
+    assert not resumed.checkbox(key="cfg_feature_1_include").value
+    assert resumed.selectbox(key="cfg_feature_2Numeric_fill").value == "Exclude column"
+    assert resumed.selectbox(key="cfg_feature_0Date1").value == "Binary"
+    study=resumed.session_state["study"]
+    run=train_search(study,resumed.session_state["config"],"Baseline",{})
+    assert manifest(study,final_fit(study,run))["features"] == ["when"]

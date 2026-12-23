@@ -13,8 +13,9 @@ def main():
     args=p.parse_args()
     model,meta=load_bundle(args.model.read_bytes())
     frame=read_table(args.input.read_bytes(),args.input.name)
-    predict_batch(model,meta,frame).to_csv(args.output,index=False)
+    output=predict_batch(model,meta,frame)
+    output.to_csv(args.output,index=False)
     if args.monitor:drift_report(meta,frame).to_csv(args.monitor,index=False)
-    print(f'Predicted {len(frame)} rows → {args.output}')
+    print(f'Predicted {len(output)} of {len(frame)} rows → {args.output}')
 
 if __name__=='__main__':main()

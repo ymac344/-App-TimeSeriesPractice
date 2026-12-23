@@ -1,22 +1,104 @@
 """Default feature-by-feature pipeline editor."""
+from html import escape
+import re
+
+import numpy as np
+import pandas as pd
 import streamlit as st
 
 from ml_lab.display import dataframe
 from ml_lab.engine import default_config, validate_config
-from ml_lab.feature_steps import FeatureSteps, MATH, SCALERS
+from ml_lab.feature_steps import DATE_PARTS, FeatureSteps, MATH, SCALERS, filtered_study, parse_dates
 from ml_lab.progress import complete, invalidate_from
+
+
+def histogram_html(series, kind):
+    """Send only aggregated training counts and escaped labels to the browser."""
+    valid = series.dropna()
+    chart = "No nonmissing training values"
+    if len(valid):
+        if kind == "Categorical":
+            counts = valid.astype(str).value_counts().head(6)
+            rows = []
+            for value, count in counts.items():
+                rows.append(f'<div class="mp-category"><span>{escape(value)}</span>'
+                            f'<i style="width:{100*count/counts.max():.2f}%"></i><b>{count}</b></div>')
+            chart = "Most frequent categories" + "".join(rows)
+        else:
+            dates = kind == "Date"
+            values = valid.astype("int64") if dates else valid.astype(float)
+            counts, _ = np.histogram(values, bins=min(16, valid.nunique()))
+            bars = "".join(f'<i style="height:{100*n/counts.max():.2f}%"></i>' for n in counts)
+            ends = [v.strftime("%Y-%m-%d") if dates else f"{v:.3f}" for v in (valid.min(), valid.max())]
+            chart = (f'<div class="mp-bars">{bars}</div><div class="mp-range">'
+                     f'<span>{ends[0]}</span><span>{ends[1]}</span></div>')
+    return f"""<div class="mp-hist" tabindex="0">Histogram
+    <div role="tooltip"><strong>Training data · {len(valid):,} values</strong>{chart}</div></div>"""
+
+
+HISTOGRAM_STYLE = """
+<style>
+.mp-hist {position:relative; display:inline-block; color:#007e87; font-size:.85rem;
+          cursor:help; text-decoration:underline dotted; text-underline-offset:3px}
+.mp-hist [role=tooltip] {display:none; position:absolute; left:0; bottom:100%; width:min(260px,72vw);
+    padding:12px; background:white; color:#173348; border:1px solid #cedde1; border-radius:9px;
+    box-shadow:0 4px 16px #17334824; font-size:12px; z-index:100; pointer-events:none}
+.mp-hist:hover [role=tooltip], .mp-hist:focus-visible [role=tooltip] {display:block}
+.mp-hist strong {display:block; margin-bottom:6px}
+.mp-bars {display:flex; gap:2px; align-items:end; height:78px; border-bottom:1px solid #cedde1}
+.mp-hist i {display:block; background:#007e87; border-radius:2px 2px 0 0}
+.mp-bars i {flex:1}
+.mp-range {display:flex; justify-content:space-between}
+.mp-category {display:grid; grid-template-columns:42% 40% auto; gap:4px; align-items:center}
+.mp-category span {overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.mp-category i {height:9px}
+</style>
+"""
+
+
+def distribution(label, study, name, kind):
+    values = study["data"][name]
+    if kind == "Date":
+        values = parse_dates(values)
+    elif kind == "Numeric":
+        values = pd.to_numeric(values, errors="coerce").replace([np.inf, -np.inf], np.nan)
+    else:
+        values = values.replace(r"^\s*$", np.nan, regex=True)
+    counts = {part: int(values.iloc[study[part]].isna().sum()) for part in ("train", "val", "test")}
+    val = counts["val"] if len(study["val"]) else "CV folds"
+    label.caption(f"Missing · Train {counts['train']} · Val {val} · Test {counts['test']}")
+    label.html(histogram_html(values.iloc[study["train"]], kind))
 
 
 def controls(left, right, kind, saved, key, locked):
     categorical = kind == "Categorical"
-    missing = (["Most frequent", "Missing label", "Keep missing"] if categorical else
-               ["Keep missing", "Median", "Mean", "Most frequent", "Zero"])
+    date = kind == "Date"
+    missing = ["Keep missing", "Most frequent"]
+    if categorical:
+        missing.append("Missing label")
+    elif not date:
+        missing.extend(["Median", "Mean", "Zero"])
+    missing.extend(["Exclude row", "Exclude column"])
     selected = saved.get("missing", "Keep missing")
     fill = left.selectbox(
         "Missing values", missing, index=missing.index(selected) if selected in missing else 0,
         key=key + "_fill", disabled=locked,
-        help=("Use the most common training category, add a separate missing label, or keep gaps for the encoder."
-              if categorical else "Fill gaps before transformations. Statistics are learned separately in each training fold. Some models cannot accept remaining gaps."))
+        help="Exclude row skips observations missing this value before imputation, including new predictions. Exclude column removes the entire feature. Replacement statistics use training rows only.")
+    if fill == "Exclude column":
+        right.caption("This column will be left out of the model.")
+        return {"missing": fill, "steps": []}
+    if date:
+        right.markdown("**Encoding**")
+        choices = ["Ignored", "Numerical", "Binary"]
+        parts = {}
+        columns = right.columns(2)
+        for i, part in enumerate(DATE_PARTS):
+            initial = saved.get("date_parts", {}).get(part, "Ignored")
+            parts[part] = columns[i % 2].selectbox(
+                part, choices, index=choices.index(initial), key=key + str(i), disabled=locked,
+                help="Numerical produces one number. Binary produces one 0/1 column per bit, starting at bit 0. Weekdays run from Monday (1) through Sunday (7). Ignored produces no columns.")
+        right.caption("Use YYYY-MM-DD. Invalid dates count as missing. Monday = 1, Sunday = 7.")
+        return {"missing": fill, "steps": [], "date_parts": parts}
     if categorical:
         choices = ["One-hot", "Ordinal"]
         steps = [right.selectbox("Encoding", choices, index=1 if saved.get("steps") == ["Ordinal"] else 0,
@@ -41,33 +123,62 @@ def feature_editor(study, save_project, go_stage):
     cfg.update(numeric=[], categorical=[], graph=None, feature_rules={}, formulas=[])
     if not saved and (applied.get("graph") is None or applied["graph"]["nodes"]):
         st.info("An existing pipeline is active. The rows below are a new draft. Apply them only if you want to replace that pipeline.")
-    st.caption("Choose a type or exclude a feature. Missing counts use training rows only. Steps run from left to right.")
+    st.caption("Check the features to include. Hover over Histogram for training data. Missing counts show training, validation (Val) and test rows separately.")
+    st.html(HISTOGRAM_STYLE)
     for i, name in enumerate(train.columns):
-        if name in (study["target"], study["group"]):
+        if name == study["group"]:
             continue
         key = f"cfg_feature_{i}"
+        target = name == study["target"]
+        prior = applied.get("inactive_features", {}).get(name, saved.get(name, {}))
         with st.container(border=True):
-            label, role, fill, steps = st.columns([1.2, 1, 1.15, 2], vertical_alignment="center")
-            label.text(name)
-            label.caption(f"{train[name].isna().sum():,} missing")
-            kinds = ["Numeric", "Categorical", "Exclude"]
-            initial = 0 if name in applied["numeric"] else 1 if name in applied["categorical"] else 2
-            kind = role.selectbox("Feature type", kinds, index=initial, key=key + "_type", disabled=locked,
-                                  help="Use Numeric for measurements and Categorical for labels. Exclude identifiers and information unavailable at prediction time.")
-            if kind == "Exclude":
+            label, role, fill, steps = st.columns([1.55, 1, 1.15, 2], vertical_alignment="top")
+            label = label.container(gap=None)
+            # Column names are user data, not Markdown links or formatting.
+            title = re.sub(r"([\\`*_{}\[\]()#+.!|$<>~])", r"\\\1", name)
+            included = label.checkbox(title, value=target or bool(prior) or name in applied["numeric"] + applied["categorical"],
+                key=key+"_include", disabled=target or locked,
+                help="The target is required for training and is never a predictor." if target else "Uncheck to omit this column from training and future prediction inputs.")
+            if target:
+                role.badge("Target", color="blue")
+                steps.caption("Required outcome · never used as a predictor.")
+                kind = "Numeric" if study["task"] == "Regression" else "Categorical"
+                distribution(label, study, name, kind)
                 continue
-            cfg[kind.lower()].append(name)
-            cfg["feature_rules"][name] = controls(fill, steps, kind, saved.get(name, {}), key + kind, locked)
+            kinds = ["Numeric", "Categorical", "Date"]
+            initial = prior.get("kind", "Date" if "date_parts" in prior else
+                                "Numeric" if name in applied["numeric"] or
+                                (name not in applied["categorical"] and pd.api.types.is_numeric_dtype(train[name])) else "Categorical")
+            kind = role.selectbox("Feature type", kinds, index=kinds.index(initial), key=key + "_type",
+                                  disabled=locked or not included,
+                                  help="Use Numeric for measurements, Categorical for labels, or Date for calendar features.")
+            distribution(label, study, name, kind)
+            if not included:
+                steps.caption("Excluded from the model.")
+                continue
+            spec = controls(fill, steps, kind, prior, key + kind, locked)
+            if spec["missing"] == "Exclude column" or (kind == "Date" and all(v == "Ignored" for v in spec["date_parts"].values())):
+                cfg.setdefault("inactive_features", {})[name] = dict(spec, kind=kind)
+                if "date_parts" in spec:
+                    steps.caption("Select a date part to include this feature.")
+                continue
+            cfg["numeric" if kind == "Numeric" else "categorical"].append(name)
+            cfg["feature_rules"][name] = spec
 
     st.subheader("Custom features")
-    st.caption("Use numeric inputs after filling gaps and before scaling. Each formula adds a column and can reference earlier formulas.")
+    st.caption("Use numeric inputs after filling gaps and before scaling. Each formula adds a column and can reference earlier formulas. Row exclusions are checked before filling gaps.")
     with st.expander("Formula examples and available inputs"):
         st.text("Numeric inputs: " + ", ".join(f"[{c}]" for c in cfg["numeric"]))
-        st.code(r"""\frac{[distance_km]}{[weight_kg]}
-\sqrt{[order value]} + [units]^2
-\log{1 + [distance_km]} \times [weight_kg]""", language=None)
+        for source, math in [
+            (r"\frac{[distance_km]}{[weight_kg]}", r"\frac{\text{distance\_km}}{\text{weight\_kg}}"),
+            (r"\sqrt{[order value]} + [units]^2", r"\sqrt{\text{order value}} + \text{units}^{2}"),
+            (r"\log{1 + [distance_km]} \times [weight_kg]", r"\log(1 + \text{distance\_km}) \times \text{weight\_kg}"),
+        ]:
+            code, rendered = st.columns(2, vertical_alignment="center")
+            code.code(source, language=None)
+            rendered.latex(math)
         st.caption("Replace the example names with your columns. Use +, −, *, /, ^, parentheses, fractions, sqrt, log (natural), log1p, exp, abs, sin or cos. Undefined results such as division by zero become missing.")
-    formulas = applied.get("formulas", [])
+    formulas = applied.get("formula_draft", applied.get("formulas", []))
     count = st.number_input("Number of custom features", 0, 30, len(formulas), key="cfg_formula_count",
                             disabled=locked, help="Increase to add a formula. Decrease to remove formulas from the bottom. Changes take effect when you apply the pipeline.")
     for i in range(count):
@@ -84,18 +195,23 @@ def feature_editor(study, save_project, go_stage):
             cfg["formulas"].append(dict(name=name, formula=formula,
                 **controls(left, right, "Numeric", entry, key, locked)))
 
+    if any(item["missing"] == "Exclude column" for item in cfg["formulas"]):
+        cfg["formula_draft"] = cfg["formulas"]
+        cfg["formulas"] = [item for item in cfg["formulas"] if item["missing"] != "Exclude column"]
     changed = cfg != applied
     if st.button("Apply pipeline", type="primary", disabled=locked):
         try:
             validate_config(study, cfg)
             builder = FeatureSteps(cfg["numeric"], cfg["categorical"], cfg["feature_rules"],
                                    cfg["formulas"], cfg["missing_rules"])
-            preview = builder.fit_transform(train)
+            selected = filtered_study(study, cfg, ("train", "val", "test"))
+            preview = builder.fit_transform(study["data"].iloc[selected["train"]])
         except (ValueError, TypeError, OverflowError) as error:
             st.error(f"Pipeline unchanged. {error}")
             return
         state.config = cfg
         state.cfg_feature_preview = preview.head(12)
+        state.cfg_dropped = [len(study[p]) - len(selected[p]) for p in ("train", "val", "test")]
         state.cfg_unfilled = preview.columns[preview.isna().any()].tolist()
         invalidate_from(state, "train")
         complete(state, "pipeline")
@@ -105,6 +221,9 @@ def feature_editor(study, save_project, go_stage):
     if changed:
         st.caption("Apply these settings to replace the current pipeline. Earlier experiments keep their original settings.")
     elif "cfg_feature_preview" in state:
+        if any(state.get("cfg_dropped", [])):
+            a, b, c = state.cfg_dropped
+            st.info(f"Rows excluded · Training {a} · Validation {b} · Test {c}")
         if state.get("cfg_unfilled"):
             st.warning("Some models require complete inputs. Missing values remain in " + ", ".join(state.cfg_unfilled))
         st.caption("Transformed training rows · first 12")

@@ -156,6 +156,8 @@ def graph_builder(study,save_project,validate_config):
                     'graph':draft,'missing_rules':study.get('missing_rules',{})}
             config.pop('feature_rules', None)
             config.pop('formulas', None)
+            config.pop('formula_draft', None)
+            config.pop('inactive_features', None)
             validate_config(study,config)
             pipeline=compile_graph(draft,study.get('missing_rules'),study['seed'])
             fitted=clone(pipeline)

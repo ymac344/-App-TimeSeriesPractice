@@ -28,9 +28,10 @@ def activate(payload):
 def record(frame):
     model,meta=S.deployed
     output=predict_batch(model,meta,frame)
-    for position,(_,row) in enumerate(output.iterrows()):
+    if output.empty:raise ValueError('No eligible rows after missing-value exclusions.')
+    for _,row in output.iterrows():
         S.events.append({'prediction_id':f'P{S.next_id:05d}','created_utc':datetime.now(timezone.utc).isoformat(),
-                         'model_id':S.deployment_id,'inputs':{c:frame.iloc[position][c] for c in meta['features']},
+                         'model_id':S.deployment_id,'inputs':{c:row[c] for c in meta['features']},
                          'prediction':float(row['prediction']) if meta['task']=='Regression' else str(row['prediction']),'actual':None})
         S.next_id+=1
     return output
@@ -68,6 +69,8 @@ with quote_tab:
                     values[c]=st.number_input(label,value=default,format='%.3f',key='input_'+c,help='Enter the measurement in the original units used during training.')
                     missing=st.checkbox('Value missing: '+label,key='missing_'+c,help='Send a missing value instead of the number entered above.')
                     if missing:values[c]=np.nan
+                elif "date_parts" in meta["config"].get("feature_rules",{}).get(c,{}):
+                    values[c]=st.text_input(label,key="input_"+c,help="Enter a date in YYYY-MM-DD format. Leave blank for missing.")
                 else:
                     options=[x for x in ref['frequencies'] if x!='(missing)']
                     value=st.selectbox(label,options+['(missing)','Other / new category'],key='input_'+c,help='Choose a category observed during training or enter a different value below.')
@@ -95,7 +98,7 @@ with batch_tab:
         st.caption('Each click records a new batch. Uploaded outcome columns are not used as observed labels; attach outcomes separately below.')
         if st.button('Predict batch & record predictions',type='primary'):
             try:
-                record(frame);st.success(f'Recorded {len(frame)} predictions. Open monitoring to inspect the log.')
+                output=record(frame);st.success(f'Recorded {len(output)} predictions. Open monitoring to inspect the log.')
             except Exception as e:st.error(str(e))
 with monitor_tab:
     st.subheader('Prediction history and observed outcomes')

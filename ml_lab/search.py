@@ -4,6 +4,7 @@ import json
 import time
 import warnings
 import numpy as np
+from ml_lab.feature_steps import filtered_study
 import pandas as pd
 from sklearn.base import clone
 from scipy.stats import randint, uniform, loguniform
@@ -83,6 +84,7 @@ def plain_values(value):
 
 def train_search(study,cfg,name,grid,method='Grid search',n_iter=10,sampling=None,fixed_params=None):
     validate_config(study,cfg)
+    study=filtered_study(study,cfg)
     if method not in ('Grid search','Randomized search'):raise ValueError('Choose grid or randomized search.')
     if not 1<=int(n_iter)<=200:raise ValueError('Randomized search iterations must be 1–200.')
     if method=='Grid search' and sampling and any(mode!='Values' for mode in sampling.values()):raise ValueError('Grid search requires explicit value lists.')
