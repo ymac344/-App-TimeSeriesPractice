@@ -4,7 +4,7 @@ A hands-on machine learning studio for students and instructors. Upload a CSV or
 
 ## Deploy on Streamlit Community Cloud
 
-In [Community Cloud](https://share.streamlit.io/), create an app from GitHub. Choose `ymac344/ModelPracticum`, branch `main`, file `app.py`, and Python 3.14 under Advanced settings. Dependencies install from `requirements.txt`. No secrets are required.
+In [Community Cloud](https://share.streamlit.io/), create an app from GitHub. Choose `ymac344/ModelPractice`, branch `main`, file `app.py`, and Python 3.14 under Advanced settings. Dependencies install from `requirements.txt`. No secrets are required.
 
 Leave `ML_LAB_PROJECTS_DIR` unset on shared deployments. Each browser session gets its own temporary project folder. Refreshing, disconnecting or restarting the server can lose work. Download the notebook before leaving. Use synthetic or public data only. Exported notebooks include the uploaded data. Start with [the simulated regression dataset](data/regression_shipments.csv) and select `shipping_cost` as the target.
 
