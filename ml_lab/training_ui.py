@@ -1,0 +1,137 @@
+"""Independent model cards and protocol-aware grid/randomized searches."""
+import json
+import numpy as np
+import pandas as pd
+import plotly.express as px
+import streamlit as st
+from sklearn.inspection import permutation_importance
+from ml_lab.engine import MODEL_NAMES, make_pipeline, score_table, cv_splits
+from ml_lab.search import parameter_options, parameter_specs, train_search
+from ml_lab.progress import complete
+
+
+def network_controls(locked):
+    st.markdown('**Fully connected network**')
+    count=int(st.number_input('Number of hidden layers',min_value=1,max_value=8,value=1,step=1,key='run_nn_layers',disabled=locked))
+    units=[]
+    for i in range(count):
+        units.append(int(st.number_input(f'Units in hidden layer {i+1}',min_value=1,max_value=512,value=100 if i==0 else 50,step=1,key=f'run_nn_units_{i}',disabled=locked)))
+    activation=st.selectbox('Hidden-layer activation',['relu','tanh','logistic','identity'],key='run_nn_activation',disabled=locked,
+                            format_func={'relu':'ReLU','tanh':'Tanh','logistic':'Sigmoid','identity':'Linear (identity)'}.get)
+    rate=float(st.number_input('Initial learning rate',min_value=0.00000001,max_value=1.0,value=0.001,step=0.0001,format='%.8f',key='run_nn_rate',disabled=locked))
+    st.caption('Input features → '+' → '.join(str(n) for n in units)+' → prediction output. Each hidden layer is fully connected and uses the selected activation. Training uses the Adam optimizer; the output layer follows the prediction task.')
+    st.caption('These controls set the network used for training. Select architecture, activation, or learning rate below only if you want the search to override them with candidate values.')
+    return {'hidden_layer_sizes':tuple(units),'activation':activation,'learning_rate_init':rate}
+
+
+def training_page(study,save_project,go_stage,plot_diagnostics):
+    S=st.session_state;locked=S.final is not None
+    for key,value in S.get('training_controls',{}).items():
+        if key not in S:S[key]=value
+    mode=study.get('evaluation','Validation set')
+    st.header('Train, tune & compare models')
+    st.info(f"Evaluation: {mode} · {study.get('split_strategy','Random')} split · Final test remains sealed until you commit a model.")
+    metric='MAE (lower is better)' if study['task']=='Regression' else 'Balanced accuracy (higher is better)'
+    st.caption('Search objective: '+metric+'. Only the parameter values you select are searched; other parameters keep the displayed fixed defaults. All learned graph transformations are refitted inside each evaluation split.')
+    if mode=='Cross-validation':
+        scheme='expanding-window' if study.get('split_strategy')=='Sequential' else 'group-aware' if study['group'] else 'stratified' if study['task']=='Classification' else 'K-fold'
+        st.caption(f"{study.get('evaluation_folds',5)} {scheme} folds × {study.get('evaluation_repeats',1)} repeat(s). There is no separate validation partition.")
+    else:st.caption('Each candidate fits training rows and scores the same validation partition. The selected candidate is not refitted on validation until final evaluation.')
+    if locked:st.info('The final test has been revealed. Training and parameter selection are frozen.')
+    if S.get('graph_draft') and S.config.get('graph') and S.graph_draft!=S.config['graph']:
+        st.warning('The graph has unapplied draft edits. Training uses the last generated pipeline; return to Build pipeline to apply the draft.')
+    plans=[]
+    for name in MODEL_NAMES:
+        with st.container(border=True):
+            st.subheader(name)
+            include=st.checkbox('Consider '+name,value=name in ('Baseline','Linear / logistic','Random forest'),key='run_include_'+name,disabled=locked)
+            if not include:
+                st.caption('Not included in the next comparison.')
+                continue
+            a,b=st.columns(2)
+            method=a.selectbox('Search method · '+name,['Grid search','Randomized search'],key='run_search_'+name,disabled=locked)
+            iterations=b.number_input('Random search candidates · '+name,1,200,10,key='run_iterations_'+name,disabled=locked or method=='Grid search')
+            options=parameter_options(study['task'],name)
+            specs=parameter_specs(study['task'],name)
+            estimator=make_pipeline(S.config,study['task'],name,{},study['seed']).named_steps['model']
+            fixed=network_controls(locked) if name=='Neural network (MLP)' else {}
+            defaults={**estimator.get_params(),**fixed}
+            available=list(options)
+            if fixed and not st.checkbox('Tune architecture, activation, or learning rate',key='run_nn_tune_structure',disabled=locked):
+                available=[key for key in available if key not in fixed]
+            tune_key='run_tune_'+name
+            if tune_key in S:S[tune_key]=[key for key in S[tune_key] if key in available]
+            selected=st.multiselect('Hyperparameters to tune · '+name,available,default=[key for key in available if key not in fixed],key=tune_key,disabled=locked)
+            if name=='Baseline':st.caption('The baseline has one meaningful tuning parameter: its prediction strategy.')
+            if name in ('Support vector machine','Neural network (MLP)','Nearest neighbors'):
+                st.caption('Numeric scaling is usually useful for this model; configure it explicitly under Build pipeline.')
+            if method=='Grid search':
+                st.caption('Each bracket contains explicit values, starting with this app’s estimator default. Example: [1, 5, 10] tries all three. All combinations are evaluated. Deselect a parameter to keep its fixed default.')
+            else:
+                st.caption('Ranges use [minimum, maximum]. Integer ranges include both endpoints; uniform ranges sample evenly, and log-uniform ranges sample across orders of magnitude. Values samples only the listed choices. Use [value] with Values to fix a parameter.')
+            raw={};sampling={}
+            for parameter in selected:
+                key='run_values_'+name+'_'+method+'_'+parameter
+                if method=='Grid search':
+                    initial=[defaults[parameter]];help_text='Enter a JSON list of explicit values. Use null for None, true/false for booleans, and quotes for text. Network architectures use nested brackets, e.g. [[50], [100, 50]].'
+                else:
+                    default_mode,initial=specs[parameter]
+                    modes=['Values','Integer range'] if default_mode=='Integer range' else ['Values','Uniform range','Log-uniform range'] if default_mode!='Values' or parameter=='gamma' else ['Values']
+                    mode=st.selectbox('Sampling for '+parameter+' · '+name,modes,index=modes.index(default_mode),key='run_sampling_'+name+'_'+parameter,disabled=locked)
+                    sampling[parameter]=mode
+                    if mode=='Values' and default_mode!='Values':initial=[defaults[parameter]]
+                    elif parameter=='gamma' and mode!='Values':initial=[.0001,1.]
+                    key+='_'+mode
+                    help_text='Enter [minimum, maximum] for a range, or a JSON list of exact choices for Values. null and strings are only allowed in Values.'
+                raw[parameter]=st.text_input('Candidate values for '+parameter+' · '+name,value=json.dumps(initial),key=key,help=help_text,disabled=locked)
+            with st.expander('Fixed defaults · '+name):
+                st.json({key:value for key,value in defaults.items() if key not in selected})
+            plans.append((name,raw,method,int(iterations),sampling,fixed))
+    label=st.text_input('Experiment label',value='Model comparison',key='run_label',disabled=locked)
+    note=st.text_area('Hypothesis / what changed?',key='run_note',disabled=locked)
+    S.training_controls={key:S[key] for key in S if key.startswith(('run_include_','run_tune_','run_values_','run_search_','run_iterations_','run_sampling_','run_nn_')) or key in ('run_label','run_note')}
+    if st.button('Train selected models',type='primary',disabled=locked):
+        if not plans:st.error('Select at least one model to consider.')
+        elif len(S.runs)+len(plans)>30:st.error('A study supports 30 completed model searches. Save this workflow and start another study if needed.')
+        else:
+            bar=st.progress(0,text='Starting searches…')
+            for i,(name,raw,method,iterations,sampling,fixed) in enumerate(plans):
+                try:
+                    grid={key:json.loads(value) for key,value in raw.items()}
+                    if any(not isinstance(values,list) or not values for values in grid.values()):raise ValueError('Candidate values must be nonempty JSON lists.')
+                    with st.spinner(name+' · '+method):run=train_search(study,S.config,name,grid,method,iterations,sampling,fixed)
+                    run.update(id=f'R{len(S.runs)+1:02d}',label=label,note=note)
+                    S.runs.append(run);complete(S,'pipeline','train');save_project('Trained '+name+' with '+method)
+                except Exception as error:st.error(name+': '+str(error))
+                bar.progress((i+1)/len(plans),text=f'Completed {i+1}/{len(plans)} model searches')
+    if not S.runs:return
+    scores=score_table(S.runs)
+    st.subheader('Experiment leaderboard')
+    st.caption('Selection scores use only the configured validation partition or cross-validation folds. The final test is not used to rank candidates. Training scores are in-sample.')
+    st.dataframe(scores.round(4),hide_index=True,width='stretch')
+    st.download_button('Download experiment scores',scores.to_csv(index=False).encode(),'experiment_scores.csv','text/csv')
+    lookup={run['id']:run for run in S.runs}
+    choice=st.selectbox('Inspect experiment',list(lookup),format_func=lambda key:key+' · '+lookup[key]['name']+' · '+lookup[key]['label'],key='compare_run')
+    run=lookup[choice]
+    with st.expander('Selected parameters, pipeline and fit warnings'):
+        st.write(run['note'] or 'No hypothesis recorded.')
+        st.json({'selected_parameters':run['params'],'pipeline':run['config']})
+        for warning in run['warnings']:st.warning(warning)
+    if run.get('search_results'):
+        st.subheader('Hyperparameter search results')
+        st.dataframe(pd.DataFrame(run['search_results']).sort_values('Rank'),hide_index=True,width='stretch')
+        st.caption(f"{run['search_method']} · {run['search_candidates']} candidate(s) · {run['evaluation']}")
+    if run.get('evaluation',mode)=='Cross-validation' or len(run['cv_scores'])>1:
+        st.plotly_chart(px.bar(pd.DataFrame({'Fold':np.arange(1,len(run['cv_scores'])+1),'Score':run['cv_scores']}),x='Fold',y='Score',title='Cross-validation '+run['cv_metric'],color_discrete_sequence=['#00868f']),width='stretch')
+        folds=cv_splits(study,run['folds'],run['repeats'])
+        st.dataframe(pd.DataFrame([{'Fold':i+1,'Fitting rows':len(a),'Scoring rows':len(b)} for i,(a,b) in enumerate(folds)]),hide_index=True,width='stretch')
+    validation=bool(len(study['val']))
+    diagnostic=study['data'].iloc[study['val'] if validation else study['train']]
+    st.subheader('Validation diagnostics' if validation else 'Training diagnostics (in-sample)')
+    if not validation:st.caption('Use the cross-validation scores above for model comparison. These plots describe the final candidate fitted on all development rows, not held-out predictions.')
+    plot_diagnostics(run['pipeline'],diagnostic,study['target'],study['task'])
+    if st.button('Compute '+('validation' if validation else 'training')+' permutation importance',disabled=locked):
+        features=run['config']['numeric']+run['config']['categorical']
+        result=permutation_importance(run['pipeline'],diagnostic[features],diagnostic[study['target']],n_repeats=3,random_state=study['seed'],scoring='neg_mean_absolute_error' if study['task']=='Regression' else 'balanced_accuracy')
+        st.dataframe(pd.DataFrame({'Feature':features,'Mean score decrease':result.importances_mean,'SD':result.importances_std}).sort_values('Mean score decrease',ascending=False),hide_index=True,width='stretch')
+    if st.button('Continue to final test',type='primary'):go_stage(4)

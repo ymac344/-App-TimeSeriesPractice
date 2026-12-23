@@ -1,0 +1,13 @@
+Column,Role,Meaning
+shipment_id,Identifier,Unique shipment; exclude as predictor.
+supplier_id,Group identifier,Use for a new-supplier generalization exercise; exclude as predictor.
+distance_km,Numeric / before dispatch,Planned route distance.
+weight_kg,Numeric / before dispatch,Shipment mass; some values missing.
+pallets,Numeric / before dispatch,Pallet count.
+carrier,Categorical / before dispatch,Booked carrier; some values missing.
+region,Categorical / before dispatch,Destination region.
+service_level,Categorical / before dispatch,Standard or express.
+congestion_index,Numeric / before dispatch,Available dispatch-time congestion estimate.
+shipping_cost,Regression target,Final shipping charge; unavailable before dispatch.
+delivery_status,Classification target,Final late/on-time outcome; unavailable before dispatch.
+observed_transit_days,After-delivery measurement,Leakage trap: actual transit duration; exclude from dispatch-time prediction.

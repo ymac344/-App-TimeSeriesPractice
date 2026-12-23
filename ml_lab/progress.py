@@ -1,0 +1,35 @@
+"""Persisted workflow completion, independent of transient widget state."""
+WORKFLOW = [
+    ('project','Projects & repository'),('dataset','1 · Dataset selection'),
+    ('split','2 · Split & evaluation'),('explore','3 · Explore'),
+    ('pipeline','4 · Build pipeline'),('train','5 · Train & compare'),
+    ('final','6 · Final test'),('predict','7 · Predict & monitor'),('export','8 · Export')]
+STAGES=[label for _,label in WORKFLOW]
+
+
+def complete(state,*steps):
+    done=set(state.get('completed_steps',[]));done.update(steps)
+    state['completed_steps']=[key for key,_ in WORKFLOW if key in done]
+
+
+def invalidate_from(state,step):
+    order=[key for key,_ in WORKFLOW];cut=order.index(step)
+    state['completed_steps']=[key for key in state.get('completed_steps',[]) if key in order[:cut]]
+
+
+def reset_dataset(state):
+    for key,value in {'study':None,'runs':[],'final':None,'config':None,'loaded':None,'batch_result':None,'source_data':None}.items():state[key]=value
+    for key in list(state):
+        if key.startswith(('cfg_','run_','compare_','test_','pred_','artifact_','eda_','missing_','graph_','generated_','split_')) or key in ('_restored_seal','training_controls'):del state[key]
+    state['completed_steps']=['project','dataset']
+
+
+def inferred_progress(state):
+    done=['project'] if state.get('project') else []
+    if state.get('selected_data') is not None or state.get('source_data') is not None:done.append('dataset')
+    if state.get('study'):done+=['dataset','split']
+    if state.get('generated_pipeline') is not None:done.append('pipeline')
+    if state.get('runs'):done+=['pipeline','train']
+    if state.get('final'):done+=['pipeline','train','final']
+    if state.get('batch_result'):done.append('predict')
+    return list(dict.fromkeys(done))

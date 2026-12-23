@@ -1,0 +1,195 @@
+# ModelPracticum
+
+A hands-on machine learning studio for students and instructors. Upload a CSV or Excel file, build a preprocessing pipeline, compare regression or classification models, and evaluate the selected model on a held-out test set. Export the experiment as a notebook for Google Colab.
+
+## Deploy on Streamlit Community Cloud
+
+In [Community Cloud](https://share.streamlit.io/), create an app from GitHub. Choose `ymac344/ModelPracticum`, branch `main`, file `app.py`, and Python 3.14 under Advanced settings. Dependencies install from `requirements.txt`. No secrets are required.
+
+Leave `ML_LAB_PROJECTS_DIR` unset on shared deployments. Each browser session gets its own temporary project folder. Refreshing, disconnecting or restarting the server can lose work. Download the notebook before leaving. Use synthetic or public data only. Exported notebooks include the uploaded data. Start with [the simulated regression dataset](data/regression_shipments.csv) and select `shipping_cost` as the target.
+
+## Run locally
+
+Use Python 3.12–3.14 (tested locally on 3.14). From this directory:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+streamlit run app.py --server.address 127.0.0.1 --server.port 8501
+```
+
+Open http://localhost:8501. On Windows, activate with `.venv\Scripts\activate` instead. `./run_local.sh` starts the app using the local `.venv` when available.
+
+## Optional legacy Prediction Desk
+
+In a second terminal run `./run_deployment.sh`, or:
+
+```bash
+streamlit run serve_model.py --server.address 127.0.0.1 --server.port 8502
+```
+
+The main workflow uses project persistence and CSV predictions; the Export screen offers a Colab-ready notebook and activity log, with no model-bundle loading. The separate legacy Prediction Desk at http://localhost:8502 can still open existing compatible model ZIPs through **Launch uploaded model**. Its single-row form uses the model's feature names, numeric types, and categorical reference values. It also accepts CSV/XLSX batches and records predictions with unique prediction IDs.
+
+Attach observed outcomes individually or upload a CSV with `prediction_id` and `actual` columns; download an outcomes template from the monitoring tab. Regression outcomes may be any finite number; classification outcomes must match a learned class. Regression reports MAE/RMSE and classification reports accuracy and a confusion table. Download logs before loading another model or ending the session. Input columns in the log have an `input__` prefix to distinguish them from prediction metadata. Logs remain in session memory.
+
+## Projects and repository
+
+The welcome screen offers **New project** and **Existing project** tabs, matching Explore; each tab shows only its relevant controls. A project contains its imported dataset, split/evaluation plan, missing-value rules, graph drafts, generated sklearn pipelines, fitted previews, EDA results, model searches, and final model. Meaningful actions save new workflow snapshots automatically; **Save workflow now** creates a manual snapshot. Unsubmitted widget edits are not workflow objects and should be applied before leaving a screen.
+
+For persistent single-user storage, launch with `./run_local.sh` or set `ML_LAB_PROJECTS_DIR` to a private directory. The launcher defaults to `projects/` beside `app.py`, excluded from Git. Direct Streamlit launches default to temporary storage. The repository shows the selected project's full folder path.
+
+```text
+projects/
+  <project-id>/
+    project.json                         # name, timestamps, latest workflow, test locks
+    datasets/<content-hash>.parquet       # original and derived tables; identical tables reused
+    workflows/<timestamp>_<id>/
+      snapshot.json                      # object inventory and versions
+      state.json                         # workflow definitions and references
+      objects/*.skops                    # generated pipelines and fitted estimators
+```
+
+Use **Saved workflow** to select a prior snapshot. Reopening a study whose final test was already revealed restores its committed final workflow rather than reopening model selection. Each new study is tracked separately. **Delete selected project** permanently removes its folder, including datasets, workflow snapshots, models, and activity log. There is no Trash or restore step.
+
+Datasets are stored as Parquet; definitions and metadata use JSON; estimators use checked skops serialization. Project loading checks the sklearn version and supported estimator types. Keep the `ml_lab` package and matching requirements with saved projects. Copy an entire project directory, including `datasets/`, when backing it up.
+
+## Modeling workflow
+
+1. **Dataset selection:** upload CSV/XLSX or reuse the current project's dataset. There are no built-in sample choices. Files in `data/` can still be uploaded manually.
+2. **Split & evaluation:** choose the target/task, validation-set evaluation or cross-validation, and random or sequential splitting. Reserve an untouched final test in both modes. Random splits can optionally keep entity groups separate.
+3. **Explore:** summary statistics, single-variable distributions, target-colored pairs, class-separation suggestions, and PCA/t-SNE/UMAP embeddings. All views use training rows only.
+4. **Build pipeline:** start with unchanged predictor data. Quick settings opens by default; optionally switch to the directed graph builder. Generate/apply the pipeline before training.
+5. **Train & compare:** each model has its own inclusion checkbox, tunable parameter selection, candidate values, and grid/randomized-search controls. Compare the resulting selection scores and best settings.
+6. **Final test:** commit one model, refit it on all development rows, and evaluate once on the reserved test. This freezes the study.
+7. **Predict & monitor:** predict on new raw-input batches and inspect input drift and available outcome metrics.
+8. **Export:** generate a Google Colab-compatible Jupyter notebook and download the complete project activity log.
+
+Workflow navigation shows a checkmark after a step is completed. Dataset selection and split creation mark their respective steps; **Continue to pipeline** completes exploration; generating/applying a pipeline and successful model training complete those stages. Successful final evaluation and batch prediction mark the remaining stages. The final Export step downloads a notebook and activity log; reopen a saved project to continue using its finalized model. Progress is stored with each workflow.
+
+Selecting a changed dataset saves the prior workflow, clears the active study and its downstream objects, and restarts progress after Dataset selection. Resplitting also resets downstream progress. Changing missing-value rules preserves valid partition membership but invalidates exploration and subsequent progress. Pipeline edits invalidate subsequent completion without deleting earlier experiment records.
+
+## Graph pipelines and unchanged defaults
+
+New pipelines have an input node and no transformations. Predictor values, column order, and missing cells pass through unchanged. The target and optional group ID are not predictors. Previously requested custom missing-value markers remain part of the input contract. In Quick settings, imputation, categorical encoding, scaling, numeric conversion, missingness indicators, and feature expansion are all off by default. Estimators that require numeric/complete inputs will report errors until appropriate operations are explicitly added.
+
+The graph uses node controls and a directed visual diagram. Select a node below the graph, then choose **Duplicate**, **Filter columns**, or **Transform**. Duplicate asks only for the number of copies; Filter columns chooses a subset; Transform adds one configured transformation. Nodes receive automatic names, with **Rename** available afterward. **Delete** removes the node and all downstream nodes, including dependent merges. **Select as final node** chooses the pipeline output, marked orange. If deleted, the output resets to all predictors. Branches can be copied, filtered, or transformed again. **Merge branches** concatenates columns in the selected parent order, aligns rows, and prefixes output column names with branch IDs. It does not join different datasets or change rows.
+
+Supported operations:
+
+- Simple imputation (mean, median, most frequent, constant), KNN imputation, and missing indicators.
+- Standard, min–max, max-absolute, and robust scaling; row normalization.
+- One-hot and ordinal categorical encoding; explicit numeric/text conversion.
+- Polynomial and interaction features; spline basis functions; power and quantile transforms.
+- Multiplication, division, signed log, log1p, square, square root, reciprocal, sine, cosine, and absolute-value features.
+- Binning, threshold binarization, variance filtering, training-quantile clipping, PCA, RBF features, and Nyström basis features.
+
+Invalid mathematical domains and division by zero produce missing values; add an imputation node downstream if needed. Learned operations fit only on their evaluation training rows. The graph rejects cycles and incompatible schemas. Limits are 40 nodes, 2,000 output features per node, and bounded intermediate cell counts to prevent excessive expansion.
+
+Select the desired node, choose **Select as final node**, click **Use as final node**, then **Generate scikit-learn pipeline**. This creates an unfitted `sklearn.pipeline.Pipeline` containing the cloneable `ml_lab.graph.GraphTransformer`, applies the definition to future training runs, and separately fits a training-only preview. Each CV/search fit creates fresh learned transformers. The saved preview is never reused to fit a candidate model. Download the generated `.skops` object or graph JSON; both are also included in project snapshots. Filtering automatically inspects the selected node’s output schema using training rows, so generated feature names are available for selection.
+
+The graph uses actual sklearn transformers. See the [preprocessing reference](https://scikit-learn.org/stable/api/sklearn.preprocessing.html) for the underlying operations.
+
+## Evaluation and hyperparameter tuning
+
+**Validation set:** defaults to 60% training, 20% validation, and 20% final test. Every candidate is fitted only on training rows and scored on the fixed validation partition. The selected candidate is refitted on training plus validation only when committing to the final test.
+
+**Cross-validation:** defaults to 80% development rows and 20% final test, with no separate validation partition. Choose 3, 5, or 10 folds. Random classification folds are stratified; random regression uses shuffled K-fold; grouped data uses GroupKFold. Repeats are available for random ungrouped folds. Sequential evaluation preserves the uploaded row order: test rows come last, and CV uses expanding training windows followed by later scoring windows. Sort time-ordered data before uploading. Grouping and sequential splitting cannot be combined. This does not create lag features or a forecasting model automatically.
+
+Model cards cover baseline, Ridge/logistic regression, decision trees, random forests, gradient boosting, nearest neighbors, support vector machines, and multilayer perceptrons (MLP). Each predictive model exposes 3–5 common hyperparameters; the baseline has one meaningful strategy setting. Newly selected cards expose all their suggested parameters. Grid inputs start with singleton lists containing this app’s actual estimator defaults. Edit `[100]` to `[50, 100, 200]` to try three values. Unselected parameters retain their fixed defaults.
+
+Choose the search method first. **Grid search** evaluates the Cartesian product of explicit JSON value lists. **Randomized search** defaults to suggested numeric intervals or categorical choices. Numeric fields use `[minimum, maximum]` with a labeled sampler: integer (both endpoints included), uniform (continuous), or log-uniform (positive, sampled across orders of magnitude). **Values** samples only listed choices, including `null` for an unlimited depth. A single-value list fixes a parameter. Network layer layouts use nested lists such as `[[50], [100, 50]]`. Switching search methods keeps separate input fields so grid lists are not silently interpreted as intervals.
+
+Random searches are reproducible using the study seed. With no parameters selected, one fixed configuration is evaluated. Limits remain 200 candidates and 1,000 evaluation fits per model search, and 30 completed searches per study. Scaling often helps SVMs, MLPs and nearest neighbors; it remains an explicit pipeline choice. MLP convergence warnings appear with the run so users can adjust scaling or iteration limits. SVM classification uses decision scores for binary ROC AUC and does not report probabilities or log loss.
+
+The objective is MAE for regression (lower is better) and balanced accuracy for classification (higher is better). Results include all candidate scores, the selected values, and fold variability where applicable. Training diagnostics are explicitly labeled in-sample in CV mode. Hyperparameter searches never access the final test. Classification uses the estimator's standard prediction rule; no threshold tuning is performed.
+
+## Teaching datasets
+
+- `data/regression_shipments.csv`: required shipping-cost regression dataset (900 rows).
+- `data/classification_shipments.csv`: required late-delivery classification dataset (900 rows from the same simulation).
+- `data/teaching_shipments.csv`: combined historical source, seed 2026.
+- `data/new_shipments.csv` / `shifted_shipments.csv`: 250-row batch examples.
+- `data/data_dictionary.csv`: field availability and meaning.
+- `ml_lab/demo.py`: transparent, reproducible generator. This is simulated data, not empirical evidence about actual carriers. The shifted batch is an illustration of changing inputs, not a calibrated drift benchmark.
+
+Predictor defaults follow imported column types and exclude only the chosen target and group column. No domain-specific column names are selected or excluded automatically. Review the pipeline and remove identifiers, other outcomes, and measurements unavailable at prediction time. You may change numeric/categorical roles before training. Training-only EDA and fitted preprocessing prevent procedural leakage; domain judgment remains necessary.
+
+## Custom missing-value markers
+
+In **Explore → Summary statistics → Data quality → Custom missing-value markers**, select **All columns** or an individual column. Enter one marker per line (for example `-999`, `unknown`, and `?`), review matching-cell counts from training rows, and click **Apply missing-value markers**. Global and column-specific rules are additive. Text comparisons are case-sensitive and trim surrounding whitespace. Numeric columns also match equivalent numeric representations.
+
+Rules update statistics, plots, embeddings, and training data. They are saved with model preprocessing and used for future predictions and drift monitoring. Numeric imputers and category imputers still learn their replacement values inside training folds. Clear the marker field and apply to remove rules for that scope. Removing rules restores values from the original imported study; it cannot recover values already parsed as missing during CSV/Excel import.
+
+Changes clear existing experiments, loaded models, batch results, and cached EDA views. Row assignments remain in their original training/validation/test partitions. Rows with newly missing targets are removed without reshuffling; changes are rejected if too few labeled rows or incomplete class coverage remain. Group identifiers must remain complete. The study is not deduplicated again after replacement. Rules cannot change after the final test has been revealed.
+
+## EDA feature pairs and embeddings
+
+Explore has four tabs: **Summary statistics** (descriptive statistics, data quality, and a training-row preview), **Single variables** (histograms, box plots, and category counts), **Pairs of variables** (target-colored scatter plots, suggested pairs, correlations, and target-by-category comparisons), and **Dimensionality reduction** (PCA, t-SNE, and UMAP).
+
+Under **Explore → Pairs of variables**, choose two numeric predictors to plot. Classification uses one color per class; regression uses a continuous target color scale. **Suggest feature pairs** ranks eligible pairs using class-balanced separation between class centers relative to within-class spread, after standardizing the coordinates. Inspect any of the top five pairs. The score is an exploratory heuristic, not validation accuracy, and may miss nonlinear separation. Missing/nonfinite rows are omitted per pair, with row counts shown.
+
+Under **Explore → Dimensionality reduction**, select numeric predictors and one of three methods:
+
+- **PCA:** full or randomized solver, optional whitening, and explained variance on both axes.
+- **t-SNE:** perplexity, learning rate (including automatic), iterations, early exaggeration, initialization, and distance metric.
+- **UMAP:** neighbors, minimum distance, spread, distance metric, epochs (including automatic), and learning rate.
+
+All methods produce two coordinates colored by the target. Select standardization, random seed, and maximum plotted rows (default 1,000, capped at 2,000). Larger training partitions use a reproducible random sample without consulting target labels. Empty/constant selected predictors are omitted; missing and nonfinite feature values are filled with sample medians. Preprocessing and embeddings are fitted only on the displayed training sample. The target and group identifier cannot be embedding inputs, and no validation/test rows are used.
+
+Click **Compute embedding** to apply settings. Results persist when switching methods; each new study clears them. Download coordinates with the target and study row IDs. These views do not add transformations to the modeling pipeline. Nonlinear axes have no original units, and apparent clusters or distances can change with settings. Visual separation is not evidence of predictive accuracy on new data.
+
+UMAP requires the `umap-learn` dependency in `requirements.txt`. Its first run can take longer while numerical routines compile. Parameter reference: [UMAP documentation](https://umap-learn.readthedocs.io/en/latest/parameters.html).
+
+## Evaluation and reproducibility
+
+The default seed is 42. Selection metrics are MAE for regression and balanced accuracy for classification. Fold SD is descriptive variability, not a confidence interval. Classification uses the estimator's default prediction rule; there is no threshold optimizer. Requested group split fractions refer to groups, not exact row fractions.
+
+When enabled, imputation, clipping thresholds, scaling and categorical encoding are learned only from the fitting rows of each evaluation split. After selecting a model, all fitted steps are retrained on development data (training + validation), with test excluded. Resetting a study does not restore the scientific independence of a test previously examined. Exported split IDs refer to zero-based row positions after label removal and optional exact deduplication.
+
+Model bundles contain a skops pipeline and JSON metadata, including input schema, software versions, configuration, metrics and a development-data monitoring reference. The loader checks the format, size, sklearn version and supported custom types. Keep the matching environment and `ml_lab` code with the bundle. Load only bundles whose provenance you know; format checks are not an authentication mechanism. Models, category vocabularies and reference statistics can contain information about training data.
+
+Applied workflows are saved in the local project repository and can be resumed after refresh/restart. The separate Prediction Desk keeps its deployment log in session memory; download that log before closing. If hosted remotely, project storage and processing occur on the server, so use a persistent storage volume for projects. Input limits are 20 MB, 10,000 rows, 60 columns and 2–20 classification classes. XLSX uses the first sheet. Explicit numeric conversion treats invalid/nonfinite inputs as missing; passthrough pipelines do not automatically convert values. Empty targets are removed. No automatic outlier deletion, row joins or arbitrary user Python expressions are supported.
+
+Monitoring flags are simple teaching heuristics: numeric mean shift > 0.5 reference SD, category total variation > 0.2, or missingness increase > 10 percentage points; a constant numeric reference flags any meaningful mean change. They are not statistical significance tests and do not establish concept drift or worse accuracy.
+
+## Batch inference outside Streamlit
+
+```bash
+python predict.py --model ml_lab_model.zip --input new_rows.csv --output predictions.csv --monitor monitoring.csv
+```
+
+The same pipeline checks and transforms raw columns. Extra columns are ignored by the model and retained in output. Missing required columns produce an error; missing cell values use fitted imputers only if the workflow explicitly includes imputation. The CLI writes the requested outputs without changing the model.
+
+## Tests
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+Tests cover holdout exclusion, fold-local preprocessing, group separation, all model families for both tasks, export/reload prediction equality, edge inputs, Streamlit workflow/locking, and the deployment interface with delayed outcomes.
+
+Implementation references: [scikit-learn common pitfalls](https://scikit-learn.org/stable/common_pitfalls.html), [cross-validation](https://scikit-learn.org/stable/modules/cross_validation.html), [model persistence](https://scikit-learn.org/stable/model_persistence.html), and [Streamlit AppTest](https://docs.streamlit.io/develop/api-reference/app-testing/st.testing.v1.apptest).
+
+### Batch drift and performance comparisons
+
+Predict & monitor plots reference vs batch missingness, distribution distance, and per-feature distribution comparisons. Numeric bins are fixed from development-data quantiles and stored in the model bundle; categorical charts include new categories. These descriptive diagnostics can identify input changes without outcome labels. They do not establish statistical significance or performance degradation. Older bundles remain usable with their existing summaries.
+
+With observed outcomes, batch metrics are compared with the saved training, validation, and test metrics, plus the cross-validation selection score when applicable. Regression uses MAE, RMSE and R²; classification uses accuracy, balanced accuracy, macro F1, log loss and binary ROC AUC where available. Training/validation describe the pre-refit candidate, while test/batch describe the final model. Comparison tables include metric direction and can be downloaded.
+
+### Project activity log
+
+The sidebar’s **Recent activity** panel replaces Active study and shows the latest 15 saved workflow actions, newest first, with UTC timestamps and plain-language descriptions. Dataset selection, split setup, applied preprocessing, graph changes, training, final evaluation, and batch predictions are recorded. Unapplied widget edits are not recorded as completed actions. Download the complete history from Export, or read `projects/<project-id>/activity.log`. This UTF-8 file is updated with successful saves and retained when the project is reopened or an older snapshot is selected. Permanently deleting a project also deletes its activity log. Existing projects recover history from their saved snapshot descriptions.
+
+### Fully connected neural networks
+
+Enable **Neural network (MLP)** under Train & compare. Set the number of hidden layers (1–8), units in each layer (1–512), shared hidden-layer activation (ReLU, tanh, sigmoid, or linear), and initial learning rate. These settings are applied directly using Adam optimization for regression or classification. Regularization and iteration limits remain available for tuning. To search alternative architectures, activations, or learning rates, enable **Tune architecture, activation, or learning rate** and select the corresponding parameters. Search candidates override those direct settings only for the parameters explicitly selected. Network controls persist with the project’s training settings.
+
+### Standalone Google Colab notebooks
+
+In **Export**, click **Generate Jupyter notebook**, download the `.ipynb`, and open it in [Google Colab](https://colab.research.google.com/) using **File → Upload notebook**. Choose a Python 3.12+ CPU runtime. Run the setup cell to install matching package versions; restart the session if requested, then run all cells. No local `ml_lab` modules, model pickle files, Drive mount, or original CSV files are needed. Uploaded tables are embedded as Parquet, and the preprocessing/graph/search helpers are included as editable, collapsed code cells.
+
+The notebook includes the current workflow, original data, exact split positions, experiment definitions and saved scores, EDA results, final evaluation, batch results, and the full project activity log. Previous workflow versions are summarized in a history table; export a previous version separately to reproduce it. Models are refitted using recorded settings. Full searches and embedding recomputation are optional. Unrevealed test sets stay unevaluated. A Colab upload control supports predicting on new CSV files and downloading results. Notebook files contain project data, so share them accordingly.
+
+Notebook verification uses `nbformat`, `nbclient`, and `ipykernel` (optional test dependencies) and executes generated notebooks in fresh kernels outside the repository directory. Colab uses the same notebook format; remote runtime availability and package installation require a network connection.

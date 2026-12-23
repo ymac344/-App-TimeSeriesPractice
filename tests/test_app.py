@@ -1,0 +1,375 @@
+from pathlib import Path
+from streamlit.testing.v1 import AppTest
+APP=Path(__file__).resolve().parents[1]/'app.py'
+
+def click(at,label):
+    if label=='Create study' and not any(b.label==label for b in at.button):
+        click(at,'Use dataset & configure evaluation')
+    next(b for b in at.button if b.label==label).click().run(timeout=120)
+    healthy(at)
+    return at
+
+def healthy(at):
+    assert not at.exception, [e.message for e in at.exception]
+    assert not at.error, [e.value for e in at.error]
+
+def stage(at,index):
+    from ml_lab.progress import STAGES
+    at.sidebar.radio[0].set_value(STAGES[1 if index==0 else index+2]).run(timeout=120)
+    healthy(at)
+
+def test_full_regression_workflow_and_lock():
+    from ml_lab.sample import sample_data
+    at=uploaded_app(sample_data());healthy(at)
+    click(at,'Create study')
+    assert [m.value for m in at.metric]==['540','180','180']
+    click(at,'Continue to pipeline');use_quick(at);click(at,'Apply pipeline')
+    click(at,'Continue to model training')
+    select_models(at,['Baseline','Linear / logistic'])
+    click(at,'Train selected models')
+    assert len(at.session_state['runs'])==2
+    assert at.session_state['final'] is None
+    stage(at,2)
+    use_quick(at)
+    next(m for m in at.multiselect if m.label=='Pairwise products (max 6)').set_value([('feature_1','feature_2')])
+    click(at,'Apply pipeline');click(at,'Continue to model training')
+    select_models(at,['Linear / logistic'])
+    click(at,'Train selected models')
+    assert at.session_state['runs'][0]['config']['interactions']==[]
+    assert len(at.session_state['runs'])==3
+    click(at,'Continue to final test')
+    at.selectbox[0].set_value('R03').run()
+    at.text_area[0].set_value('Lower validation MAE with a justified interaction.').run()
+    at.checkbox[0].check().run()
+    click(at,'Lock model & evaluate final test')
+    assert at.session_state['final'] is not None
+    stage(at,3)
+    assert next(b for b in at.button if b.label=='Train selected models').disabled
+    stage(at,2)
+    use_quick(at)
+    assert next(b for b in at.button if b.label=='Apply pipeline').disabled
+    stage(at,5)
+    click(at,'Run batch prediction')
+    assert len(at.session_state['batch_result']['predictions'])==900
+    assert at.session_state['batch_result']['performance'] is not None
+    assert any('Export' in label for label in at.sidebar.radio[0].options)
+    assert len(at.get('download_button'))>=3
+    at.session_state['_next_stage']='8 · Export'
+    at.session_state['completed_steps']=at.session_state['completed_steps']+['export']
+    at.run();healthy(at)
+    assert at.sidebar.radio[0].value=='8 · Export'
+    click(at,'Generate Jupyter notebook')
+    assert any(d.label=='Download Jupyter notebook (.ipynb)' for d in at.get('download_button'))
+    assert any(d.label=='Download activity log' for d in at.get('download_button'))
+    assert not any(d.label=='Download activity log' for d in at.sidebar.get('download_button'))
+
+def test_classification_smoke():
+    from ml_lab.sample import sample_data
+    at=uploaded_app(sample_data(task='Classification'))
+    next(s for s in at.selectbox if s.label=='Prediction task').set_value('Classification')
+    click(at,'Create study');stage(at,2);use_quick(at);click(at,'Apply pipeline');stage(at,3)
+    select_models(at,['Linear / logistic'])
+    click(at,'Train selected models')
+    scores=at.session_state['runs'][0]['val_metrics']
+    assert {'Accuracy','Balanced accuracy','Macro F1','ROC AUC','Log loss'}==set(scores)
+    assert at.session_state['runs'][0]['cv_metric']=='Balanced accuracy'
+
+
+def uploaded_app(frame, filename='uploaded.csv'):
+    # AppTest has no uploader setter: supply bytes at the UI upload boundary.
+    script = f"""
+import io
+import runpy
+from unittest.mock import patch
+import streamlit as st
+upload=io.BytesIO(st.session_state['_test_upload_bytes']);upload.name={filename!r}
+def uploader(label, **kwargs):
+    return upload if label in ['Dataset file','Prediction file'] else None
+with patch.object(st, 'file_uploader', side_effect=uploader):
+    runpy.run_path({str(APP)!r}, run_name='__main__')
+"""
+    at=AppTest.from_string(script,default_timeout=120)
+    at.session_state['_test_upload_bytes']=frame.to_csv(index=False).encode()
+    at.run()
+    start_project(at)
+    click(at,'Use dataset & configure evaluation')
+    return at
+
+
+def test_upload_drives_schema_and_new_study_resets_state():
+    from ml_lab.sample import sample_data
+    frame=sample_data(150).rename(columns={'feature_1':'observed_temperature','feature_2':'sensor_id','category':'material','target':'strength'})
+    at=uploaded_app(frame);healthy(at)
+    assert next(r for r in at.radio if r.label=='Evaluation approach').value=='Validation set'
+    assert next(s for s in at.selectbox if s.label=='Target column').value=='strength'
+    click(at,'Create study')
+    assert set(at.session_state['config']['numeric'])=={'observed_temperature','sensor_id'}
+    stage(at,2);use_quick(at);click(at,'Apply pipeline');stage(at,3)
+    select_models(at,['Linear / logistic'])
+    click(at,'Train selected models')
+    assert len(at.session_state['runs'])==1
+    stage(at,0)
+    other=sample_data(150,task='Classification').rename(columns={'target':'quality','feature_1':'length','feature_2':'width'})
+    at.session_state['_test_upload_bytes']=other.to_csv(index=False).encode()
+    at.run();healthy(at)
+    next(r for r in at.radio if r.label=='Data source').set_value('Upload CSV or Excel').run()
+    click(at,'Use dataset & configure evaluation')
+    next(s for s in at.selectbox if s.label=='Prediction task').set_value('Classification')
+    click(at,'Create study')
+    assert at.session_state['study']['target']=='quality'
+    assert at.session_state['runs']==[]
+    stage(at,2);use_quick(at);click(at,'Apply pipeline');stage(at,3)
+    select_models(at,['Linear / logistic'])
+    click(at,'Train selected models')
+    assert 'Balanced accuracy' in at.session_state['runs'][0]['val_metrics']
+
+
+def test_eda_colored_pairs_and_suggestions():
+    from sklearn.datasets import load_iris
+    at=uploaded_app(load_iris(as_frame=True).frame)
+    next(s for s in at.selectbox if s.label=='Prediction task').set_value('Classification')
+    click(at,'Create study')
+    study=at.session_state['study']
+    expected=study['data'].iloc[study['train']].groupby('target',observed=True).mean().T.round(4)
+    expected.index.name='Feature'
+    table=next(d.value for d in at.dataframe if d.value.index.name=='Feature')
+    import pandas as pd
+    pd.testing.assert_frame_equal(table,expected)
+    x=next(s for s in at.selectbox if s.label=='X feature')
+    y=next(s for s in at.selectbox if s.label=='Y feature')
+    assert 'target' not in x.options
+    assert x.value not in y.options
+    click(at,'Suggest feature pairs')
+    assert len(at.session_state['eda_pair_ranking'])==6
+    suggested=next(s for s in at.selectbox if s.label=='Suggested pair')
+    assert len(suggested.options)==5
+    suggested.select_index(1).run();healthy(at)
+    next(s for s in at.selectbox if s.label=='X feature').select_index(2).run();healthy(at)
+    stage(at,0)
+    click(at,'Create study')
+    assert 'eda_pair_ranking' not in at.session_state
+
+
+def test_eda_embedding_controls_and_results():
+    from sklearn.datasets import load_iris
+    at=uploaded_app(load_iris(as_frame=True).frame)
+    next(s for s in at.selectbox if s.label=='Prediction task').set_value('Classification')
+    click(at,'Create study')
+    for method in ['PCA','t-SNE','UMAP']:
+        next(s for s in at.selectbox if s.label=='Embedding method').set_value(method).run()
+        healthy(at)
+        click(at,'Compute embedding')
+        result=at.session_state['eda_embeddings'][method]['result']
+        assert len(result['points'])==len(at.session_state['study']['train'])
+    next(s for s in at.selectbox if s.label=='Embedding method').set_value('PCA').run()
+    assert len(at.session_state['eda_embeddings'])==3
+    next(s for s in at.checkbox if s.label=='Whiten components').check()
+    click(at,'Compute embedding')
+    assert at.session_state['eda_embeddings']['PCA']['signature']['settings']['parameters']['whiten']
+    stage(at,0)
+    click(at,'Create study')
+    assert 'eda_embeddings' not in at.session_state
+
+
+def test_custom_missing_markers_apply_clear_runs_and_remove_rules():
+    from ml_lab.sample import sample_data
+    frame=sample_data(150)
+    frame.loc[:20,'feature_1']=-999
+    frame.loc[:20,'category']='unknown'
+    at=uploaded_app(frame)
+    click(at,'Create study');stage(at,2);use_quick(at);click(at,'Apply pipeline');stage(at,3)
+    select_models(at,['Baseline'])
+    click(at,'Train selected models')
+    assert at.session_state['runs']
+    stage(at,1)
+    next(s for s in at.selectbox if s.label=='Apply markers to').set_value('feature_1').run()
+    next(t for t in at.text_area if t.label.startswith('Missing-value markers')).set_value('-999')
+    click(at,'Apply missing-value markers')
+    assert at.session_state['study']['data'].feature_1.isna().sum()==21
+    assert not at.session_state['runs']
+    next(s for s in at.selectbox if s.label=='Apply markers to').set_value(None).run()
+    next(t for t in at.text_area if t.label.startswith('Missing-value markers')).set_value('unknown')
+    click(at,'Apply missing-value markers')
+    assert at.session_state['study']['data'].category.isna().sum()==21
+    assert at.session_state['study']['data'].feature_1.isna().sum()==21
+    next(s for s in at.selectbox if s.label=='Apply markers to').set_value('feature_1').run()
+    next(t for t in at.text_area if t.label.startswith('Missing-value markers')).set_value('')
+    click(at,'Apply missing-value markers')
+    assert at.session_state['study']['data'].feature_1.isna().sum()==0
+    assert at.session_state['study']['data'].category.isna().sum()==21
+
+
+def start_project(at,name='Test analytics project'):
+    next(t for t in at.text_input if t.label=='Project name').set_value(name)
+    click(at,'Create project')
+
+
+def use_quick(at):
+    next(r for r in at.radio if r.label=='Pipeline builder').set_value('Quick settings').run()
+    healthy(at)
+    if not next(s for s in at.selectbox if s.label=='Categorical encoding').disabled:
+        next(s for s in at.selectbox if s.label=='Categorical encoding').set_value('One-hot')
+
+
+def select_models(at,names):
+    from ml_lab.engine import MODEL_NAMES
+    for name in MODEL_NAMES:
+        next(c for c in at.checkbox if c.label=='Consider '+name).set_value(name in names).run()
+    healthy(at)
+
+
+def test_graph_authoring_generate_and_repository_resume():
+    from sklearn.datasets import load_iris
+    from ml_lab.repository import list_projects,list_snapshots
+    frame=load_iris(as_frame=True).frame
+    at=uploaded_app(frame)
+    next(s for s in at.selectbox if s.label=='Prediction task').set_value('Classification')
+    click(at,'Create study');stage(at,2)
+    assert next(r for r in at.radio if r.label=='Pipeline builder').value=='Quick settings'
+    next(r for r in at.radio if r.label=='Pipeline builder').set_value('Graph builder').run()
+    click(at,'Generate scikit-learn pipeline')
+    assert at.session_state['graph_preview']['columns']==4
+    next(s for s in at.selectbox if s.label=='Select a node').set_value('input').run()
+    next(s for s in at.selectbox if s.label=='Node action').set_value('Filter columns').run()
+    next(s for s in at.multiselect if s.label=='Columns to keep').set_value(list(frame.columns[:2]))
+    click(at,'Add filtered node')
+    first=at.session_state['graph_draft']['nodes'][0]['id']
+    next(s for s in at.selectbox if s.label=='Select a node').set_value(first).run()
+    next(s for s in at.selectbox if s.label=='Node action').set_value('Transform').run()
+    next(s for s in at.selectbox if s.label=='Transformation').set_value('Polynomial features').run()
+    click(at,'Add transformation')
+    final=at.session_state['graph_draft']['nodes'][-1]['id']
+    next(s for s in at.selectbox if s.label=='Select a node').set_value(final).run()
+    next(s for s in at.selectbox if s.label=='Node action').set_value('Select as final node').run()
+    click(at,'Use as final node');click(at,'Generate scikit-learn pipeline')
+    assert at.session_state['graph_preview']['columns']==5
+    project=at.session_state['project']['id']
+    assert len(list_snapshots(project))>=4
+    # A new browser session starts at the repository and can resume stored objects.
+    resumed=AppTest.from_file(str(APP),default_timeout=120).run();healthy(resumed)
+    assert resumed.sidebar.radio[0].value=='Projects & repository'
+    click(resumed,'Open selected project')
+    assert resumed.session_state['project']['id']==project
+    assert resumed.session_state['generated_pipeline'] is not None
+    assert resumed.session_state['graph_preview']['columns']==5
+    resumed.sidebar.radio[0].set_value('Projects & repository').run()
+    click(resumed,'Delete selected project')
+    assert not list_projects()
+    from ml_lab.repository import repository_root
+    assert not (repository_root()/project).exists()
+
+
+def test_training_cards_random_search_and_sequential_cv():
+    from ml_lab.sample import sample_data
+    frame=sample_data(120).drop(columns='category')
+    at=uploaded_app(frame)
+    next(r for r in at.radio if r.label=='Evaluation approach').set_value('Cross-validation').run()
+    next(r for r in at.radio if r.label=='Row split strategy').set_value('Sequential').run()
+    next(s for s in at.selectbox if s.label=='Cross-validation folds').set_value(3)
+    click(at,'Create study')
+    assert not len(at.session_state['study']['val'])
+    stage(at,3);select_models(at,['Linear / logistic'])
+    fields=[t for t in at.text_input if t.label.startswith('Candidate values for ') and t.label.endswith(' · Linear / logistic')]
+    assert len(fields)==4
+    assert next(t for t in fields if t.label.startswith('Candidate values for alpha')).value=='[1.0]'
+    next(m for m in at.multiselect if m.label=='Hyperparameters to tune · Linear / logistic').set_value(['alpha']).run()
+    next(t for t in at.text_input if t.label=='Candidate values for alpha · Linear / logistic').set_value('[0.1, 1.0, 10.0]')
+    next(s for s in at.selectbox if s.label=='Search method · Linear / logistic').set_value('Randomized search').run()
+    assert next(t for t in at.text_input if t.label=='Candidate values for alpha · Linear / logistic').value=='[0.0001, 100.0]'
+    assert next(s for s in at.selectbox if s.label=='Sampling for alpha · Linear / logistic').value=='Log-uniform range'
+    next(n for n in at.number_input if n.label=='Random search candidates · Linear / logistic').set_value(2)
+    click(at,'Train selected models')
+    run=at.session_state['runs'][0]
+    assert run['evaluation']=='Cross-validation' and run['search_candidates']==2
+    assert len(run['cv_scores'])==3 and not run['val_metrics']
+
+
+def test_progress_checks_and_changed_dataset_reset():
+    from ml_lab.sample import sample_data
+    from ml_lab.progress import STAGES
+    frame=sample_data(120).drop(columns='category')
+    at=uploaded_app(frame)
+    assert at.session_state['completed_steps']==['project','dataset']
+    assert '1 · Dataset selection ✓' in at.sidebar.radio[0].options
+    click(at,'Create study')
+    click(at,'Continue to pipeline')
+    next(r for r in at.radio if r.label=='Pipeline builder').set_value('Graph builder').run()
+    click(at,'Generate scikit-learn pipeline')
+    assert '4 · Build pipeline ✓' in at.sidebar.radio[0].options
+    stage(at,3);select_models(at,['Linear / logistic']);click(at,'Train selected models')
+    assert '5 · Train & compare ✓' in at.sidebar.radio[0].options
+    stage(at,0)
+    assert not any('Sample' in option for option in next(r for r in at.radio if r.label=='Data source').options)
+    changed=frame.copy();changed.iloc[0,0]+=50
+    at.session_state['_test_upload_bytes']=changed.to_csv(index=False).encode()
+    next(r for r in at.radio if r.label=='Data source').set_value('Upload CSV or Excel').run()
+    click(at,'Use dataset & configure evaluation')
+    assert at.session_state['study'] is None
+    assert at.session_state['runs']==[] and at.session_state['config'] is None
+    assert at.session_state['completed_steps']==['project','dataset']
+    assert '5 · Train & compare ✓' not in at.sidebar.radio[0].options
+
+
+def test_graph_duplicate_rename_and_cascade_delete():
+    from ml_lab.sample import sample_data
+    at=uploaded_app(sample_data(120).drop(columns='category'))
+    click(at,'Create study');stage(at,2)
+    next(r for r in at.radio if r.label=='Pipeline builder').set_value('Graph builder').run()
+    def action(node,name):
+        next(s for s in at.selectbox if s.label=='Select a node').set_value(node).run()
+        next(s for s in at.selectbox if s.label=='Node action').set_value(name).run()
+    action('input','Duplicate');click(at,'Create copies')
+    nodes=at.session_state['graph_draft']['nodes']
+    assert len(nodes)==2
+    assert [n['label'] for n in nodes]==['Original features copy 1','Original features copy 2']
+    first,second=[n['id'] for n in nodes]
+    action(first,'Rename')
+    next(t for t in at.text_input if t.label=='Node name').set_value('My branch')
+    click(at,'Rename node')
+    assert at.session_state['graph_draft']['nodes'][0]['label']=='My branch'
+    action(first,'Merge branches')
+    next(m for m in at.multiselect if m.label=='Other nodes to join').set_value([second]).run()
+    click(at,'Merge selected branches')
+    merged=at.session_state['graph_draft']['nodes'][-1]['id']
+    action(merged,'Select as final node');click(at,'Use as final node')
+    action(first,'Delete');click(at,'Delete node and downstream nodes')
+    graph=at.session_state['graph_draft']
+    assert [n['id'] for n in graph['nodes']]==[second]
+    assert graph['output']=='input'
+    healthy(at)
+
+
+def test_welcome_uses_separate_project_tabs():
+    at=AppTest.from_file(str(APP),default_timeout=120).run();healthy(at)
+    assert [tab.label for tab in at.tabs]==['New project','Existing project']
+    new,existing=at.tabs
+    assert any(t.label=='Project name' for t in new.text_input)
+    assert not existing.text_input
+    assert not new.info
+    assert any('No saved' in i.value for i in existing.info)
+    assert not any(r.label=='How would you like to start?' for r in at.radio)
+    assert not any('Trash' in e.label for e in at.expander)
+    assert not any('Datasets, graph definitions' in m.value for m in at.markdown)
+
+
+def test_fully_connected_network_controls_reach_training():
+    from ml_lab.sample import sample_data
+    at=uploaded_app(sample_data(90).drop(columns='category'))
+    click(at,'Create study');stage(at,3)
+    select_models(at,['Neural network (MLP)'])
+    next(n for n in at.number_input if n.label=='Number of hidden layers').set_value(2).run()
+    next(n for n in at.number_input if n.label=='Units in hidden layer 1').set_value(8)
+    next(n for n in at.number_input if n.label=='Units in hidden layer 2').set_value(4)
+    next(s for s in at.selectbox if s.label=='Hidden-layer activation').set_value('tanh')
+    next(n for n in at.number_input if n.label=='Initial learning rate').set_value(.005)
+    next(t for t in at.text_input if t.label=='Candidate values for max_iter · Neural network (MLP)').set_value('[10]')
+    click(at,'Train selected models')
+    run=at.session_state['runs'][0]
+    model=run['pipeline'].named_steps['model']
+    assert model.hidden_layer_sizes==(8,4)
+    assert model.activation=='tanh' and model.learning_rate_init==.005
+    assert [weights.shape[1] for weights in model.coefs_[:-1]]==[8,4]
+    stage(at,1);stage(at,3)
+    assert next(n for n in at.number_input if n.label=='Number of hidden layers').value==2
+    assert next(n for n in at.number_input if n.label=='Units in hidden layer 2').value==4
+    healthy(at)

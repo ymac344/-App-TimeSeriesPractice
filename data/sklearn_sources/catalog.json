@@ -1,0 +1,102 @@
+{
+  "scikit_learn_version": "1.9.1",
+  "datasets": [
+    {
+      "file": "sklearn_iris.csv",
+      "rows": 150,
+      "predictors": 4,
+      "targets": [
+        "target"
+      ],
+      "task": "Classification",
+      "loader": "sklearn.datasets.load_iris",
+      "documentation": "https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_iris.html",
+      "class_labels": {
+        "0": "setosa",
+        "1": "versicolor",
+        "2": "virginica"
+      }
+    },
+    {
+      "file": "sklearn_wine.csv",
+      "rows": 178,
+      "predictors": 13,
+      "targets": [
+        "target"
+      ],
+      "task": "Classification",
+      "loader": "sklearn.datasets.load_wine",
+      "documentation": "https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_wine.html",
+      "class_labels": {
+        "0": "class_0",
+        "1": "class_1",
+        "2": "class_2"
+      }
+    },
+    {
+      "file": "sklearn_breast_cancer.csv",
+      "rows": 569,
+      "predictors": 30,
+      "targets": [
+        "target"
+      ],
+      "task": "Classification",
+      "loader": "sklearn.datasets.load_breast_cancer",
+      "documentation": "https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_breast_cancer.html",
+      "class_labels": {
+        "0": "malignant",
+        "1": "benign"
+      }
+    },
+    {
+      "file": "sklearn_diabetes.csv",
+      "rows": 442,
+      "predictors": 10,
+      "targets": [
+        "target"
+      ],
+      "task": "Regression",
+      "loader": "sklearn.datasets.load_diabetes",
+      "documentation": "https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_diabetes.html",
+      "note": "Default scaled=True: features are mean-centered and scaled by standard deviation times sqrt(n_samples)."
+    },
+    {
+      "file": "sklearn_digits.csv",
+      "rows": 1797,
+      "predictors": 64,
+      "targets": [
+        "target"
+      ],
+      "task": "Classification",
+      "loader": "sklearn.datasets.load_digits",
+      "documentation": "https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_digits.html",
+      "class_labels": {
+        "0": "0",
+        "1": "1",
+        "2": "2",
+        "3": "3",
+        "4": "4",
+        "5": "5",
+        "6": "6",
+        "7": "7",
+        "8": "8",
+        "9": "9"
+      },
+      "note": "64 pixel predictors plus target exceed the app limit of 60 columns. Original data retained."
+    },
+    {
+      "file": "sklearn_linnerud.csv",
+      "rows": 20,
+      "predictors": 3,
+      "targets": [
+        "Weight",
+        "Waist",
+        "Pulse"
+      ],
+      "task": "Multi-output regression",
+      "loader": "sklearn.datasets.load_linnerud",
+      "documentation": "https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_linnerud.html",
+      "note": "20 rows fall below the app minimum of 40. Three targets require multi-output regression, which the app does not support."
+    }
+  ]
+}

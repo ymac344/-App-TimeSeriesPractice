@@ -1,0 +1,25 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.streamlit/secrets.toml
+models/
+uploads/
+*.log
+playwright-report/
+
+# Local Analytics Lab projects and recoverable Trash
+projects/
+
+# Private course materials and local development files
+assignments/
+examples/
+scripts/build_assignment.py
+scripts/*reference*.py
+.agents/
+.claude/
+.env*
+*.skops
+*.pkl
+*.joblib
+*.zip
