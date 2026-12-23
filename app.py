@@ -10,6 +10,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+from ml_lab.display import dataframe, plot, summary_html
 from sklearn.base import clone
 from sklearn.inspection import permutation_importance
 from sklearn.metrics import confusion_matrix
@@ -120,7 +121,7 @@ def dataset_page():
     if df is None:return
     a,b,c=st.columns(3);a.metric('Rows',f'{len(df):,}');b.metric('Columns',len(df.columns));c.metric('Missing cells',int(df.isna().sum().sum()))
     st.caption('Only the schema is shown here. Exploratory plots and target summaries use training rows after you create the study.')
-    st.dataframe(pd.DataFrame({'Column':df.columns,'Imported type':[str(x) for x in df.dtypes]}),hide_index=True,width='stretch')
+    dataframe(pd.DataFrame({'Column':df.columns,'Imported type':[str(x) for x in df.dtypes]}),hide_index=True,width='stretch')
     if st.button('Use dataset & configure evaluation',type='primary'):
         previous=S.get('selected_data')
         if previous is None:previous=S.get('source_data')
@@ -201,23 +202,23 @@ def embedding_panel(study):
             st.caption('PCA is a linear projection. The axes show the fraction of variance explained by each component.')
         elif method=='t-SNE':
             a,b,c=st.columns(3)
-            perplexity=a.number_input('t-SNE perplexity',1.,float(max_rows-1),min(30.,float(max_rows-1)),key='eda_tsne_perplexity',help='Effective neighborhood size; must be smaller than the plotted sample.')
-            rate=b.number_input('t-SNE learning rate (0 = auto)',0.,10000.,0.,key='eda_tsne_rate')
+            perplexity=a.number_input('t-SNE perplexity',1.,float(max_rows-1),min(30.,float(max_rows-1)),format='%.3f',key='eda_tsne_perplexity',help='Effective neighborhood size; must be smaller than the plotted sample.')
+            rate=b.number_input('t-SNE learning rate (0 = auto)',0.,10000.,0.,format='%.3f',key='eda_tsne_rate')
             iterations=c.number_input('t-SNE iterations',250,5000,1000,250,key='eda_tsne_iterations')
             a,b,c=st.columns(3)
-            exaggeration=a.number_input('t-SNE early exaggeration',1.,50.,12.,key='eda_tsne_exaggeration')
+            exaggeration=a.number_input('t-SNE early exaggeration',1.,50.,12.,format='%.3f',key='eda_tsne_exaggeration')
             initialization=b.selectbox('t-SNE initialization',['pca','random'],key='eda_tsne_init')
             metric=c.selectbox('t-SNE distance metric',['euclidean','manhattan','cosine'],key='eda_tsne_metric')
             params={'perplexity':perplexity,'learning_rate':'auto' if rate==0 else rate,'max_iter':int(iterations),'early_exaggeration':exaggeration,'init':initialization,'metric':metric}
         else:
             a,b,c=st.columns(3)
             neighbors=a.number_input('UMAP neighbors',2,int(max_rows-1),min(15,int(max_rows-1)),key='eda_umap_neighbors',help='Small neighborhoods emphasize local structure; larger neighborhoods include broader structure.')
-            distance=b.slider('UMAP minimum distance',0.,1.,.1,.05,key='eda_umap_distance',help='Smaller values allow tighter groups of points.')
-            spread=c.number_input('UMAP spread',.1,10.,1.,.1,key='eda_umap_spread')
+            distance=b.slider('UMAP minimum distance',0.,1.,.1,.05,format='%.3f',key='eda_umap_distance',help='Smaller values allow tighter groups of points.')
+            spread=c.number_input('UMAP spread',.1,10.,1.,.1,format='%.3f',key='eda_umap_spread')
             a,b,c=st.columns(3)
             metric=a.selectbox('UMAP distance metric',['euclidean','manhattan','cosine'],key='eda_umap_metric')
             epochs=b.number_input('UMAP epochs (0 = auto)',0,2000,0,50,key='eda_umap_epochs')
-            rate=c.number_input('UMAP learning rate',.01,100.,1.,.1,key='eda_umap_rate')
+            rate=c.number_input('UMAP learning rate',.01,100.,1.,.1,format='%.3f',key='eda_umap_rate')
             params={'n_neighbors':int(neighbors),'min_dist':distance,'spread':spread,'metric':metric,'n_epochs':int(epochs) or None,'learning_rate':rate}
         submit=st.form_submit_button('Compute embedding',type='primary')
     settings={'standardize':standardize,'seed':int(seed),'max_rows':int(max_rows),'parameters':params}
@@ -238,7 +239,7 @@ def embedding_panel(study):
             st.info('Settings changed. Compute the embedding again to update the plot.')
         else:
             result=saved['result']
-            st.plotly_chart(embedding_scatter(study,method,result),width='stretch',key='eda_embedding_plot_'+method)
+            plot(embedding_scatter(study,method,result),width='stretch',key='eda_embedding_plot_'+method)
             st.caption(f"Showing {len(result['points']):,} of {len(study['train']):,} training rows; {len(result['features'])} predictors; {result['imputed_cells']} missing/nonfinite cells filled with sample medians. Hover to see row IDs.")
             if result['dropped']:st.caption('Constant or all-missing predictors omitted: '+', '.join(result['dropped']))
             for warning in result['warnings']:st.warning(warning)
@@ -271,7 +272,7 @@ def missing_values_panel(study):
         replaced=replace_markers(preview,proposed)
         counts=(replaced.isna() & preview.notna()).sum()
         st.caption('Preview: matching cells in the original training partition only.')
-        st.dataframe(counts[counts>0].rename_axis('Column').reset_index(name='Cells marked missing'),hide_index=True,width='stretch')
+        dataframe(counts[counts>0].rename_axis('Column').reset_index(name='Cells marked missing'),hide_index=True,width='stretch')
         if submit:
             try:
                 updated=apply_study_markers(study,proposed)
@@ -288,7 +289,7 @@ def missing_values_panel(study):
         active += [{'Scope':c,'Markers':', '.join(values)} for c,values in rules.get('columns',{}).items()]
         if active:
             st.write('Applied rules')
-            st.dataframe(pd.DataFrame(active),hide_index=True,width='stretch')
+            dataframe(pd.DataFrame(active),hide_index=True,width='stretch')
 
 
 def explore_page():
@@ -303,15 +304,15 @@ def explore_page():
         st.caption('Entity groups are disjoint across all partitions: '+study['group'])
     tabs=st.tabs(['Summary statistics','Single variables','Pairs of variables','Dimensionality reduction'])
     with tabs[0]:
-        st.subheader('Summary statistics')
-        st.dataframe(df.describe(include='all').astype(str),width='stretch')
+        st.subheader('Summary statistics (training data only)')
+        st.html(summary_html(df))
         st.subheader('Data quality')
         missing_values_panel(study)
         quality=pd.DataFrame({'Column':df.columns,'Type':df.dtypes.astype(str).values,'Missing':df.isna().sum().values,
-                              'Missing %':(100*df.isna().mean()).round(1).values,'Distinct':df.nunique().values})
-        st.dataframe(quality,hide_index=True,width='stretch')
+                              'Missing %':(100*df.isna().mean()).values,'Distinct':df.nunique().values})
+        dataframe(quality,hide_index=True,width='stretch')
         with st.expander('Preview training rows'):
-            st.dataframe(df.head(100),width='stretch',hide_index=True)
+            dataframe(df.head(100),width='stretch',hide_index=True)
         download_csv('Download training data',df,'training_data.csv')
         ids=[]
         for part in ['train','val','test']:
@@ -322,11 +323,11 @@ def explore_page():
         st.subheader('Variable distributions')
         feature=st.selectbox('Variable',df.columns,key='eda_distribution')
         if pd.api.types.is_numeric_dtype(df[feature]):
-            st.plotly_chart(px.histogram(df,x=feature,nbins=30,color_discrete_sequence=['#00868f']),width='stretch')
-            st.plotly_chart(px.box(df,y=feature,color_discrete_sequence=['#00868f']),width='stretch')
+            plot(px.histogram(df,x=feature,nbins=30,color_discrete_sequence=['#00868f']),width='stretch')
+            plot(px.box(df,y=feature,color_discrete_sequence=['#00868f']),width='stretch')
         else:
             counts=df[feature].fillna('(missing)').astype(str).value_counts().head(25).rename_axis('Value').reset_index(name='Rows')
-            st.plotly_chart(px.bar(counts,x='Value',y='Rows',color_discrete_sequence=['#00868f']),width='stretch')
+            plot(px.bar(counts,x='Value',y='Rows',color_discrete_sequence=['#00868f']),width='stretch')
     with tabs[2]:
         predictors=numeric_predictors(study)
         if study['task']=='Classification':
@@ -336,7 +337,7 @@ def explore_page():
                 values[predictors]=values[predictors].replace([np.inf,-np.inf],np.nan)
                 averages=values.groupby(target,observed=True,sort=True)[predictors].mean().T
                 averages.index.name='Feature'
-                st.dataframe(averages.round(4),width='stretch',key='eda_class_averages')
+                dataframe(averages,width='stretch',key='eda_class_averages')
                 st.caption('Training rows only. Rows are numeric features; columns are target classes. Missing and nonfinite values are excluded separately for each feature. A blank cell means no valid values are available. Categorical features and the group identifier are excluded.')
             else:st.info('Class averages require at least one numeric predictor.')
         st.subheader('Feature pairs colored by target')
@@ -345,7 +346,7 @@ def explore_page():
             x=a.selectbox('X feature',predictors,key='eda_pair_x')
             y=b.selectbox('Y feature',[c for c in predictors if c!=x],key='eda_pair_y')
             fig,dropped=pair_scatter(study,x,y)
-            st.plotly_chart(fig,width='stretch',key='eda_pair_manual')
+            plot(fig,width='stretch',key='eda_pair_manual')
             st.caption(f"Training rows only. Color shows {target}. {dropped} rows omitted because either feature is missing or nonfinite.")
             if study['task']=='Classification':
                 with st.expander('Find pairs with stronger class separation'):
@@ -360,23 +361,23 @@ def explore_page():
                             st.info('No eligible pairs. Each pair needs two varying numeric features and at least two complete rows from every class.')
                         else:
                             top=ranking.head(5)
-                            st.dataframe(top,hide_index=True,width='stretch')
+                            dataframe(top,hide_index=True,width='stretch')
                             selected=st.selectbox('Suggested pair',list(range(len(top))),format_func=lambda i:f"{top.iloc[i]['X']} × {top.iloc[i]['Y']} · score {top.iloc[i]['Separation score']:.3f}",key='eda_suggested_pair')
                             row=top.iloc[selected]
                             fig,dropped=pair_scatter(study,row['X'],row['Y'])
-                            st.plotly_chart(fig,width='stretch',key='eda_pair_suggested')
+                            plot(fig,width='stretch',key='eda_pair_suggested')
                             st.caption(f'{dropped} training rows omitted for missing or nonfinite feature values. Pairs can use different rows; review Rows used when comparing scores.')
         else:
             st.info('Feature-pair scatter plots need at least two numeric predictors, excluding the target and group identifier.')
         nums=list(df.select_dtypes(include='number').columns)
         if len(nums)>=2:
             with st.expander('Numeric correlation matrix'):
-                st.plotly_chart(px.imshow(df[nums].corr(),zmin=-1,zmax=1,color_continuous_scale='RdBu_r'),width='stretch')
+                plot(px.imshow(df[nums].corr(),zmin=-1,zmax=1,color_continuous_scale='RdBu_r'),width='stretch')
         categories=[c for c in df if df[c].nunique()<=25 and c!=target]
         if categories:
             c=st.selectbox('Compare target by category',categories,key='eda_category')
-            if study['task']=='Regression':st.plotly_chart(px.box(df,x=c,y=target,color_discrete_sequence=['#00868f']),width='stretch')
-            else:st.dataframe(pd.crosstab(df[c],df[target],normalize='index').round(3),width='stretch')
+            if study['task']=='Regression':plot(px.box(df,x=c,y=target,color_discrete_sequence=['#00868f']),width='stretch')
+            else:dataframe(pd.crosstab(df[c],df[target],normalize='index'),width='stretch')
         st.caption('Association is not causation. A powerful predictor measured after the outcome is leakage, not a useful prediction-time signal.')
     with tabs[3]:
         embedding_panel(study)
@@ -393,7 +394,7 @@ def pipeline_diagram(cfg):
         fig.add_trace(go.Scatter(x=[xs[a],xs[b]],y=[ys[a],ys[b]],mode='lines',line={'color':'#a1b8c4','width':2},hoverinfo='skip'))
     fig.add_trace(go.Scatter(x=xs,y=ys,mode='markers+text',marker={'size':18,'color':'#00868f'},text=[x.replace(' / ',' /<br>') for x in labels],textposition='top center',hoverinfo='text'))
     fig.update_layout(height=260,showlegend=False,margin=dict(l=50,r=50,t=40,b=20),xaxis=dict(visible=False,range=[-.1,1.12]),yaxis=dict(visible=False,range=[0,1.1]),paper_bgcolor='rgba(0,0,0,0)',plot_bgcolor='rgba(0,0,0,0)')
-    st.plotly_chart(fig,width='stretch')
+    plot(fig,width='stretch')
     st.caption('The complete pipeline is refitted inside every CV fold. No validation/test statistics are used to learn imputation, clipping, scaling or categories.')
 
 
@@ -445,7 +446,7 @@ def pipeline_page():
         try:
             train=study['data'].iloc[study['train']]
             fb=FeatureBuilder(convert_types=cfg.get('convert_types',True),missing_rules=cfg.get('missing_rules'),**{k:cfg[k] for k in ['numeric','categorical','logs','squares','interactions','ratios','clip']}).fit(train)
-            st.dataframe(fb.transform(train).head(12),hide_index=True,width='stretch')
+            dataframe(fb.transform(train).head(12),hide_index=True,width='stretch')
             st.caption('This preview shows feature engineering before imputation/encoding. Training runs fit a new pipeline inside each fold.')
             coercions={c:int((train[c].notna() & pd.to_numeric(train[c],errors='coerce').isna()).sum()) for c in cfg['numeric']}
             if any(coercions.values()):st.warning('Numeric conversion creates missing values: '+str({k:v for k,v in coercions.items() if v}))
@@ -463,11 +464,11 @@ def plot_diagnostics(model,frame,target,task):
         fig=px.scatter(vals,x='Actual',y='Predicted',opacity=.6,color_discrete_sequence=['#00868f'])
         lo=min(vals.Actual.min(),vals.Predicted.min());hi=max(vals.Actual.max(),vals.Predicted.max())
         fig.add_shape(type='line',x0=lo,x1=hi,y0=lo,y1=hi,line=dict(dash='dash',color='#f0a44b'))
-        a.plotly_chart(fig,width='stretch');b.plotly_chart(px.scatter(vals,x='Predicted',y='Residual',opacity=.6,color_discrete_sequence=['#00868f']),width='stretch')
+        plot(fig,container=a,width='stretch');plot(px.scatter(vals,x='Predicted',y='Residual',opacity=.6,color_discrete_sequence=['#00868f']),container=b,width='stretch')
     else:
         classes=list(model.classes_)
         cm=confusion_matrix(frame[target],pred,labels=classes)
-        st.plotly_chart(px.imshow(cm,x=classes,y=classes,text_auto=True,labels={'x':'Predicted','y':'Actual','color':'Rows'},color_continuous_scale='Teal'),width='stretch')
+        plot(px.imshow(cm,x=classes,y=classes,text_auto=True,labels={'x':'Predicted','y':'Actual','color':'Rows'},color_continuous_scale='Teal'),width='stretch')
         st.caption('Accuracy measures all correct labels; balanced accuracy averages recall across classes. Macro F1 averages class-level F1 scores equally.')
         if len(classes)==2:
             st.caption(f'ROC AUC treats {classes[1]!r} as the positive class and uses predicted probabilities, or decision scores when probabilities are unavailable. Log loss is shown only for models with predicted probabilities.')
@@ -500,7 +501,7 @@ def final_page():
     final=S.final
     st.success(f"Study frozen · {final['candidate']['id']} · {final['candidate']['name']}")
     st.write(final['reasoning'])
-    st.dataframe(pd.DataFrame([{'Model':'Selected model',**final['metrics']},{'Model':'Baseline',**final['baseline_metrics']}]).round(4),hide_index=True,width='stretch')
+    dataframe(pd.DataFrame([{'Model':'Selected model',**final['metrics']},{'Model':'Baseline',**final['baseline_metrics']}]),hide_index=True,width='stretch')
     st.caption('Both models were refitted on all development rows. Differences from selection scores reflect the refit and a different sample. Repeated tuning after seeing this test would make it part of model selection.')
     test=study['data'].iloc[study['test']]
     plot_diagnostics(final['pipeline'],test,study['target'],study['task'])
@@ -522,7 +523,7 @@ def prediction_page():
     if active is None:st.info('Complete final test evaluation, or open a saved project with a finalized model, to predict on new data.');return
     model,meta=active
     st.caption(f"Active model: {meta['model']} · Target: {meta['target']} · Fitted on {meta['fit_partition']}")
-    with st.expander('Required input schema'):st.dataframe(pd.DataFrame({'Column':meta['features'],'Type':['numeric' if c in meta['config']['numeric'] else 'categorical' for c in meta['features']]}),hide_index=True)
+    with st.expander('Required input schema'):dataframe(pd.DataFrame({'Column':meta['features'],'Type':['numeric' if c in meta['config']['numeric'] else 'categorical' for c in meta['features']]}),hide_index=True)
     frame=None
     file=st.file_uploader('Prediction file',type=['csv','xlsx'],key='pred_upload')
     st.caption('Upload a CSV or Excel file with the required input columns, run predictions, and download the results as CSV. Include the target column optionally to compare observed outcomes with predictions.')
@@ -532,7 +533,7 @@ def prediction_page():
     template=pd.DataFrame(columns=meta['features'])
     download_csv('Download input-column template',template,'prediction_template.csv')
     if frame is not None:
-        st.dataframe(frame.head(15),hide_index=True,width='stretch')
+        dataframe(frame.head(15),hide_index=True,width='stretch')
         if st.button('Run batch prediction',type='primary'):
             try:
                 result=predict_batch(model,meta,frame);drift=drift_report(meta,frame)
@@ -559,14 +560,14 @@ def prediction_page():
     if S.batch_result:
         r=S.batch_result
         st.subheader(f"Last completed batch · {r['n']} rows · {r['model']}")
-        st.dataframe(r['predictions'].head(100),hide_index=True,width='stretch')
+        dataframe(r['predictions'].head(100),hide_index=True,width='stretch')
         download_csv('Download batch predictions',r['predictions'],'batch_predictions.csv')
         st.subheader('Monitoring against development-data reference')
-        st.dataframe(r['drift'].round(3),hide_index=True,width='stretch')
+        dataframe(r['drift'],hide_index=True,width='stretch')
         download_csv('Download monitoring report',r['drift'],'monitoring_report.csv')
         st.caption('Review flags are heuristics: numeric mean shift > 0.5 reference SD (any change for constant features), category total variation > 0.2, or missingness increase > 10 percentage points. Small samples can trigger flags. Drift is not proof of worse accuracy.')
         if r['performance']:
-            st.write('Performance on rows with observed outcomes');st.json(r['performance'])
+            st.write('Performance on rows with observed outcomes');dataframe(pd.DataFrame([r['performance']]), hide_index=True)
         else:st.info('No valid labeled performance estimate for this batch. Input drift alone cannot measure prediction error.')
         show_monitoring(r)
         if r['label_error']:st.warning(r['label_error'])

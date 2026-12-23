@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+from ml_lab.display import dataframe, plot
 from sklearn.inspection import permutation_importance
 from ml_lab.engine import MODEL_NAMES, make_pipeline, score_table, cv_splits
 from ml_lab.search import parameter_options, parameter_specs, train_search
@@ -108,7 +109,7 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
     scores=score_table(S.runs)
     st.subheader('Experiment leaderboard')
     st.caption('Selection scores use only the configured validation partition or cross-validation folds. The final test is not used to rank candidates. Training scores are in-sample.')
-    st.dataframe(scores.round(4),hide_index=True,width='stretch')
+    dataframe(scores,hide_index=True,width='stretch')
     st.download_button('Download experiment scores',scores.to_csv(index=False).encode(),'experiment_scores.csv','text/csv')
     lookup={run['id']:run for run in S.runs}
     choice=st.selectbox('Inspect experiment',list(lookup),format_func=lambda key:key+' · '+lookup[key]['name']+' · '+lookup[key]['label'],key='compare_run')
@@ -119,12 +120,12 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
         for warning in run['warnings']:st.warning(warning)
     if run.get('search_results'):
         st.subheader('Hyperparameter search results')
-        st.dataframe(pd.DataFrame(run['search_results']).sort_values('Rank'),hide_index=True,width='stretch')
+        dataframe(pd.DataFrame(run['search_results']).sort_values('Rank'),hide_index=True,width='stretch')
         st.caption(f"{run['search_method']} · {run['search_candidates']} candidate(s) · {run['evaluation']}")
     if run.get('evaluation',mode)=='Cross-validation' or len(run['cv_scores'])>1:
-        st.plotly_chart(px.bar(pd.DataFrame({'Fold':np.arange(1,len(run['cv_scores'])+1),'Score':run['cv_scores']}),x='Fold',y='Score',title='Cross-validation '+run['cv_metric'],color_discrete_sequence=['#00868f']),width='stretch')
+        plot(px.bar(pd.DataFrame({'Fold':np.arange(1,len(run['cv_scores'])+1),'Score':run['cv_scores']}),x='Fold',y='Score',title='Cross-validation '+run['cv_metric'],color_discrete_sequence=['#00868f']),width='stretch')
         folds=cv_splits(study,run['folds'],run['repeats'])
-        st.dataframe(pd.DataFrame([{'Fold':i+1,'Fitting rows':len(a),'Scoring rows':len(b)} for i,(a,b) in enumerate(folds)]),hide_index=True,width='stretch')
+        dataframe(pd.DataFrame([{'Fold':i+1,'Fitting rows':len(a),'Scoring rows':len(b)} for i,(a,b) in enumerate(folds)]),hide_index=True,width='stretch')
     validation=bool(len(study['val']))
     diagnostic=study['data'].iloc[study['val'] if validation else study['train']]
     st.subheader('Validation diagnostics' if validation else 'Training diagnostics (in-sample)')
@@ -133,5 +134,5 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
     if st.button('Compute '+('validation' if validation else 'training')+' permutation importance',disabled=locked):
         features=run['config']['numeric']+run['config']['categorical']
         result=permutation_importance(run['pipeline'],diagnostic[features],diagnostic[study['target']],n_repeats=3,random_state=study['seed'],scoring='neg_mean_absolute_error' if study['task']=='Regression' else 'balanced_accuracy')
-        st.dataframe(pd.DataFrame({'Feature':features,'Mean score decrease':result.importances_mean,'SD':result.importances_std}).sort_values('Mean score decrease',ascending=False),hide_index=True,width='stretch')
+        dataframe(pd.DataFrame({'Feature':features,'Mean score decrease':result.importances_mean,'SD':result.importances_std}).sort_values('Mean score decrease',ascending=False),hide_index=True,width='stretch')
     if st.button('Continue to final test',type='primary'):go_stage(4)

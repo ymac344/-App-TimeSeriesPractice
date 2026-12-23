@@ -3,6 +3,7 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+from ml_lab.display import dataframe, plot
 from ml_lab.features import FeatureBuilder
 
 REGRESSION_METRICS=('MAE','RMSE','R²')
@@ -20,7 +21,7 @@ def distribution_report(meta,frame):
             if not len(values):continue
             counts=np.bincount(np.searchsorted(cuts,values,side='right'),minlength=len(cuts)+1)
             current=counts/counts.sum();reference=base['bin_frequencies']
-            bounds=['−∞']+[f'{v:.5g}' for v in cuts]+['∞']
+            bounds=['−∞']+[f'{v:.3f}' for v in cuts]+['∞']
             labels=[f'{i+1}: [{bounds[i]}, {bounds[i+1]})' for i in range(len(reference))]
         else:
             ref=base['frequencies'];batch=clean[feature].fillna('(missing)').astype(str).value_counts(normalize=True).to_dict()
@@ -51,27 +52,27 @@ def performance_comparison(meta,performance):
 
 def show_monitoring(result):
     drift=result['drift']
-    st.plotly_chart(px.bar(drift.melt(id_vars='Feature',value_vars=['Reference missing','Batch missing'],var_name='Dataset',value_name='Missing fraction'),x='Feature',y='Missing fraction',color='Dataset',barmode='group',title='Missingness: development reference vs new batch'),width='stretch')
+    plot(px.bar(drift.melt(id_vars='Feature',value_vars=['Reference missing','Batch missing'],var_name='Dataset',value_name='Missing fraction'),x='Feature',y='Missing fraction',color='Dataset',barmode='group',title='Missingness: development reference vs new batch'),width='stretch')
     distributions=result.get('distributions',pd.DataFrame())
     if not distributions.empty:
         distances=distributions.assign(distance=lambda df:abs(df['Reference proportion']-df['Batch proportion'])/2).groupby('Feature',sort=False)['distance'].sum().reset_index()
-        st.plotly_chart(px.bar(distances,x='Feature',y='distance',title='Distribution distance (total variation, 0–1)'),width='stretch')
+        plot(px.bar(distances,x='Feature',y='distance',title='Distribution distance (total variation, 0–1)'),width='stretch')
         feature=st.selectbox('Inspect drift for feature',list(distributions['Feature'].unique()),key='pred_drift_feature')
         subset=distributions[distributions['Feature']==feature].copy()
         if len(subset)>25:
             subset['weight']=subset['Reference proportion']+subset['Batch proportion']
             subset=subset.nlargest(25,'weight');st.caption('Showing the 25 most prevalent categories; distance uses every category.')
         melted=subset.melt(id_vars='Bin / category',value_vars=['Reference proportion','Batch proportion'],var_name='Dataset',value_name='Proportion')
-        st.plotly_chart(px.bar(melted,x='Bin / category',y='Proportion',color='Dataset',barmode='group',title=feature+' · distribution comparison'),width='stretch')
+        plot(px.bar(melted,x='Bin / category',y='Proportion',color='Dataset',barmode='group',title=feature+' · distribution comparison'),width='stretch')
         st.caption('Numeric bins are fixed from development-data quantiles; numeric proportions exclude nonfinite and missing values. Category proportions include missingness. These are descriptive distances, not significance tests or evidence of worse predictions.')
     else:st.info('This older bundle has no numeric distribution bins. Mean-shift and missingness diagnostics remain available; re-export the model to include distribution profiles.')
     comparison=result.get('comparison',pd.DataFrame())
     if not comparison.empty:
         st.subheader('Batch performance vs saved evaluation')
         st.caption(f"Batch metrics use {result.get('labeled_n','available')} rows with observed outcomes. Training and validation describe the selected candidate before final refitting; test and batch describe the final model. Cross-validation reports the selection objective only. Differences are descriptive and may reflect sampling or population changes.")
-        st.dataframe(comparison.round(4),hide_index=True,width='stretch')
+        dataframe(comparison,hide_index=True,width='stretch')
         metric=st.selectbox('Performance metric',list(comparison['Metric'].unique()),key='pred_compare_metric')
         selected=comparison[comparison['Metric']==metric]
         chart=pd.DataFrame([{'Dataset':row['Reference set'],'Score':row['Reference']} for _,row in selected.iterrows()]+[{'Dataset':'New labeled batch','Score':selected.iloc[0]['Batch']}])
-        st.plotly_chart(px.bar(chart,x='Dataset',y='Score',title=metric+' · '+selected.iloc[0]['Preferred'].lower()+' is better'),width='stretch')
+        plot(px.bar(chart,x='Dataset',y='Score',title=metric+' · '+selected.iloc[0]['Preferred'].lower()+' is better'),width='stretch')
         st.download_button('Download performance comparison',comparison.to_csv(index=False).encode(),'performance_comparison.csv','text/csv')

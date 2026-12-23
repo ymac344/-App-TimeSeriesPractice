@@ -6,6 +6,7 @@ import io
 import numpy as np
 import pandas as pd
 import streamlit as st
+from ml_lab.display import dataframe, display_value
 from ml_lab.artifacts import load_bundle, predict_batch, drift_report
 from ml_lab.engine import read_table
 
@@ -64,7 +65,7 @@ with quote_tab:
             with cols[i%2]:
                 if c in meta['config']['numeric']:
                     default=float(ref['mean'] or 0)
-                    values[c]=st.number_input(label,value=default,format='%.4f',key='input_'+c)
+                    values[c]=st.number_input(label,value=default,format='%.3f',key='input_'+c)
                     missing=st.checkbox('Value missing: '+label,key='missing_'+c)
                     if missing:values[c]=np.nan
                 else:
@@ -76,8 +77,8 @@ with quote_tab:
     if submitted:
         try:
             output=record(pd.DataFrame([values]))
-            st.metric('Predicted '+meta['target'],str(output.prediction.iloc[0]))
-            if meta['task']=='Classification':st.dataframe(output.filter(like='probability__'),hide_index=True)
+            st.metric('Predicted '+meta['target'],display_value(output.prediction.iloc[0]))
+            if meta['task']=='Classification':dataframe(output.filter(like='probability__'),hide_index=True)
             st.success(f"Recorded {S.events[-1]['prediction_id']}. Attach the observed outcome under Monitor & add outcomes when available.")
         except Exception as e:st.error(str(e))
     st.caption('Missing values use the model’s stored preprocessing. Numeric predictions use the target’s original units; classification returns a learned class label.')
@@ -90,7 +91,7 @@ with batch_tab:
         try:frame=read_table(file.getvalue(),file.name)
         except Exception as e:st.error(str(e))
     if frame is not None:
-        st.dataframe(frame.head(8),hide_index=True,width='stretch')
+        dataframe(frame.head(8),hide_index=True,width='stretch')
         st.caption('Each click records a new batch. Uploaded outcome columns are not used as observed labels; attach outcomes separately below.')
         if st.button('Predict batch & record predictions',type='primary'):
             try:
@@ -103,10 +104,10 @@ with monitor_tab:
         log=log_frame()
         st.metric('Logged predictions',len(log))
         st.download_button('Download prediction log',log.to_csv(index=False).encode(),'deployment_predictions.csv','text/csv')
-        st.dataframe(log,width='stretch',hide_index=True)
+        dataframe(log,width='stretch',hide_index=True)
         with st.form('actual_form'):
             prediction=st.selectbox('Prediction ID',[e['prediction_id'] for e in S.events])
-            actual=st.number_input('Observed '+meta['target'],value=0.) if meta['task']=='Regression' else st.selectbox('Observed '+meta['target'],list(model.classes_))
+            actual=st.number_input('Observed '+meta['target'],value=0.,format='%.3f') if meta['task']=='Regression' else st.selectbox('Observed '+meta['target'],list(model.classes_))
             if st.form_submit_button('Attach outcome'):
                 next(e for e in S.events if e['prediction_id']==prediction)['actual']=float(actual) if meta['task']=='Regression' else str(actual)
                 st.rerun()
@@ -135,14 +136,14 @@ with monitor_tab:
             st.metric('Observed outcomes',len(labeled))
             if meta['task']=='Regression':
                 errors=labeled['actual'].astype(float)-labeled['prediction'].astype(float)
-                a,b=st.columns(2);a.metric('Observed MAE',f'{errors.abs().mean():.4f}');b.metric('Observed RMSE',f'{np.sqrt((errors**2).mean()):.4f}')
+                a,b=st.columns(2);a.metric('Observed MAE',f'{errors.abs().mean():.3f}');b.metric('Observed RMSE',f'{np.sqrt((errors**2).mean()):.3f}')
             else:
-                st.metric('Observed accuracy',f"{(labeled['actual']==labeled['prediction']).mean():.1%}")
-                st.dataframe(pd.crosstab(labeled['actual'],labeled['prediction'],rownames=['Actual'],colnames=['Predicted']))
+                st.metric('Observed accuracy',f"{(labeled['actual']==labeled['prediction']).mean():.3%}")
+                dataframe(pd.crosstab(labeled['actual'],labeled['prediction'],rownames=['Actual'],colnames=['Predicted']))
             st.caption('Only attached outcomes are scored. A few selected outcomes are not a representative performance evaluation.')
         else:st.info('No observed outcomes attached: predictive error cannot yet be measured.')
         st.subheader('Input monitoring against the training + validation reference')
         report=drift_report(meta,pd.DataFrame([e['inputs'] for e in S.events]))
-        st.dataframe(report.round(3),hide_index=True,width='stretch')
+        dataframe(report,hide_index=True,width='stretch')
         st.download_button('Download input monitoring',report.to_csv(index=False).encode(),'deployment_monitoring.csv','text/csv')
         st.caption('Heuristics: mean shift > 0.5 reference SD (any mean change for a constant reference), category total variation > 0.2, or missingness increase > 10 percentage points. A single row or small batch is not sufficient evidence of population drift. These flags do not trigger automatic retraining.')

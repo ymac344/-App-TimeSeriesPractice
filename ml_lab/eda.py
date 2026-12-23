@@ -130,7 +130,7 @@ def embedding_scatter(study, method, result):
     labels = {'Target': study['target']}
     if result['explained_variance'] is not None:
         for index, variance in enumerate(result['explained_variance'], 1):
-            labels[f'Embedding {index}'] = f'PC {index} ({variance:.1%} variance)'
+            labels[f'Embedding {index}'] = f'PC {index} ({variance:.3%} variance)'
     figure = px.scatter(result['points'], x='Embedding 1', y='Embedding 2', color='Target',
                         hover_data=['Row ID'], labels=labels, title=f'{method} · training sample',
                         opacity=.75, **options)

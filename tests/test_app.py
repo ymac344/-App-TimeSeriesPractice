@@ -130,7 +130,7 @@ def test_eda_colored_pairs_and_suggestions():
     next(s for s in at.selectbox if s.label=='Prediction task').set_value('Classification')
     click(at,'Create study')
     study=at.session_state['study']
-    expected=study['data'].iloc[study['train']].groupby('target',observed=True).mean().T.round(4)
+    expected=study['data'].iloc[study['train']].groupby('target',observed=True).mean().T
     expected.index.name='Feature'
     table=next(d.value for d in at.dataframe if d.value.index.name=='Feature')
     import pandas as pd

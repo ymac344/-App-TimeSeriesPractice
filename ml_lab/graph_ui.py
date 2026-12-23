@@ -7,6 +7,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import skops.io as sio
 import streamlit as st
+from ml_lab.display import dataframe, plot
 from sklearn.base import clone
 from ml_lab.progress import complete, invalidate_from
 from ml_lab.graph import OPERATIONS, CHOICES, default_graph, validate_graph, compile_graph
@@ -56,7 +57,7 @@ def parameter_editor(operation,current,columns,key):
             params[name]=st.selectbox(label,choices,index=choices.index(default) if default in choices else 0,key=widget)
         elif isinstance(default,bool):params[name]=st.checkbox(label,value=default,key=widget)
         elif isinstance(default,int):params[name]=int(st.number_input(label,value=default,step=1,key=widget))
-        elif isinstance(default,float):params[name]=float(st.number_input(label,value=default,key=widget))
+        elif isinstance(default,float):params[name]=float(st.number_input(label,value=default,format='%.3f',key=widget))
         else:params[name]=st.text_input(label,value=str(default),key=widget)
     return params
 
@@ -68,7 +69,7 @@ def graph_builder(study,save_project,validate_config):
     graph=S.graph_draft
     if S.config.get('graph') is None:st.info('Quick settings are currently applied. Generate this graph to use it for future model training.')
     st.caption('Start with all predictor columns unchanged. Select a node below the graph, then choose an action. Duplicate creates independent branches; new nodes receive automatic names that you can rename. Filter a branch before transforming it. Merge concatenates columns in parent order, preserving rows and prefixing names with branch IDs. Orange marks the selected output.')
-    st.plotly_chart(graph_figure(graph),width='stretch',key='graph_canvas')
+    plot(graph_figure(graph),width='stretch',key='graph_canvas')
     nodes={n['id']:n for n in graph['nodes']}
     choices=['input']+list(nodes)
     display=lambda key:'Original features' if key=='input' else nodes[key].get('label',key)+' · '+key
@@ -172,7 +173,7 @@ def graph_builder(study,save_project,validate_config):
         if preview['graph']!={**graph,'output':output}:st.info('The draft differs from the last generated pipeline. Generate again to apply it.')
         with st.expander('Last generated pipeline preview',expanded=True):
             st.caption(f"{preview['rows']:,} training rows × {preview['columns']:,} output features")
-            st.dataframe(preview['data'],hide_index=True,width='stretch')
+            dataframe(preview['data'],hide_index=True,width='stretch')
             st.json(preview['graph'])
     with st.expander('Reuse a graph definition'):
         st.download_button('Download graph JSON',json.dumps({**graph,'output':output},indent=2),'pipeline_graph.json','application/json')
