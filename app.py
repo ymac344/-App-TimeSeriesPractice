@@ -30,7 +30,7 @@ from ml_lab.eda import (numeric_predictors, pair_scatter, rank_class_pairs,
 ROOT=Path(__file__).parent
 st.set_page_config(page_title='ModelPractice',page_icon='🔬',layout='wide')
 st.markdown('''<style>
-.block-container {padding-top:2rem;max-width:1420px;}
+.block-container {max-width:1420px;}
 h1 {letter-spacing:-.04em;} h2 {letter-spacing:-.02em;}
 [data-testid="stMetric"] {background:white;border:1px solid #dce6eb;border-radius:12px;padding:16px;}
 [data-testid="stSidebar"] {border-right:1px solid #dce6eb;}
