@@ -82,7 +82,7 @@ def clear_study(study,label):
         if k.startswith(('cfg_','run_','compare_','test_','pred_','artifact_','eda_','missing_','graph_','generated_')):del S[k]
 
 with st.sidebar:
-    st.markdown('### ML WORKFLOW STUDIO')
+    st.markdown('### ML Workflow Practice')
     st.caption('Your data · Your prediction problem')
     workflow_labels={label:label+(' ✓' if key in S.completed_steps else '') for key,label in WORKFLOW}
     stage=st.radio('Modeling workflow',STAGES if S.project else [STAGES[0]],format_func=workflow_labels.__getitem__,key='stage',help='Choose a stage to work on. Check marks indicate completed stages.')
