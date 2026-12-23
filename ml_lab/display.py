@@ -97,7 +97,6 @@ def plot(fig, *, container=st, **kwargs):
         spec=fig.to_json()
         if plots.get(label)!=spec:
             plots[label]=spec
-            st.session_state.pop('export_zip',None)
     return container.plotly_chart(fig, **kwargs)
 
 

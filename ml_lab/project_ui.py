@@ -63,11 +63,7 @@ def repository_page():
         if st.button('Continue current project',type='primary'):
             S['_next_stage']=available_stages(S)[-1]
             st.rerun()
-        from ml_lab.export_ui import archive_controls
-        with st.expander('Save a project ZIP'):
-            st.caption('Save your current progress and drafts. Load this ZIP to resume later.')
-            archive_controls(backup=True)
-        st.caption('Download a project ZIP before resetting if you want to resume this work later.')
+        st.caption('Download a project ZIP from the sidebar before resetting if you want to resume this work later.')
         if st.button('Reset and start a new project',help='Clear the active workspace and return to the start screen. Saved local projects stay on disk.'):
             reset_project()
     else:

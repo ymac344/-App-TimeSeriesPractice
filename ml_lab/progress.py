@@ -46,7 +46,7 @@ def invalidate_from(state,step):
 
 def reset_dataset(state):
     invalidate_from(state,'split')
-    for key in ('draft_controls','pending_edits','_last_controls','_draft_dirty','report_plots','archived_plots','export_zip'):
+    for key in ('draft_controls','pending_edits','_last_controls','_draft_dirty','report_plots','archived_plots'):
         state.pop(key,None)
     for key,value in {'study':None,'runs':[],'final':None,'config':None,'loaded':None,'batch_result':None,'source_data':None}.items():state[key]=value
     for key in list(state):

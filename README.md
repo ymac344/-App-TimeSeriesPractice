@@ -65,7 +65,7 @@ Datasets are stored as Parquet; definitions and metadata use JSON; estimators us
 7. **Predict & monitor:** predict on new raw-input batches and inspect input drift and available outcome metrics.
 8. **Export:** generate and download a project ZIP. Download the activity log from **Recent activity** in the sidebar.
 
-The sidebar shows completed screens and the next available step. **Use dataset & configure evaluation** reveals Split & evaluation. **Create study** reveals Explore. Use **Continue to pipeline** to complete exploration, then apply or generate a pipeline to unlock training. Successful training, final evaluation and batch prediction unlock Final test, Predict & monitor and Export in turn. A loaded project opens at the first unfinished step. You can save a ZIP at any point in **Project details → Save a project ZIP**.
+The sidebar shows completed screens and the next available step. **Use dataset & configure evaluation** reveals Split & evaluation. **Create study** reveals Explore. Use **Continue to pipeline** to complete exploration, then apply or generate a pipeline to unlock training. Successful training, final evaluation and batch prediction unlock Final test, Predict & monitor and Export in turn. A loaded project opens at the first unfinished step. You can save a ZIP at any point in the sidebar using **Download project ZIP** below **Save workflow now**.
 
 Workflow navigation shows ✓ for completed steps and ↻ for a draft or a completed step that needs review after an upstream change. Undoing a draft restores prior checkmarks. Applying a change leaves affected steps marked until you complete them again. Progress is stored with each workflow.
 
@@ -221,7 +221,7 @@ Enable **Neural network (MLP)** under Train & compare. Set the number of hidden 
 
 ### Project ZIP
 
-Choose **Export → Generate project ZIP → Download project ZIP**. Keep the complete archive to reopen it. Extract a separate copy for reading or working in Python. The archive contains the dataset and any reserved test labels, even before model selection ends. Opening those labels early compromises an independent test.
+Choose **Download project ZIP** in the sidebar or on the Export screen. One click saves the workflow and downloads the current archive. Keep the complete archive to reopen it. Extract a separate copy for reading or working in Python. The archive contains the dataset and any reserved test labels, even before model selection ends. Opening those labels early compromises an independent test.
 
 | File or directory | Contents |
 |---|---|
@@ -243,4 +243,4 @@ python preprocess.py
 
 **Load project** reads the reload data, checks the project format and refits estimators from the recorded settings. It preserves the original scores, activity and final-test lock. It does not execute Python files from the archive. A ZIP captures the current project state. Earlier local snapshots remain in local storage. Use only trusted projects. Archives and their reload data are limited to 200 MB each.
 
-To include plot images, local servers need Chrome or Chromium. Streamlit Community Cloud installs Chromium from `packages.txt`. The app reports any unavailable images or preprocessing files when generating the ZIP.
+To include plot images, local servers need Chrome or Chromium. Streamlit Community Cloud installs Chromium from `packages.txt`. The ZIP’s README.txt lists any unavailable images or preprocessing files.

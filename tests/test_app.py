@@ -71,7 +71,8 @@ def test_full_regression_workflow_and_lock():
     at.session_state['completed_steps']=at.session_state['completed_steps']+['export']
     at.run();healthy(at)
     assert at.sidebar.radio[0].value=='8 · Export'
-    click(at,'Generate project ZIP')
+    at.download_button(key='export_download_zip').click().run(timeout=120)
+    healthy(at)
     assert any(d.label=='Download project ZIP' for d in at.get('download_button'))
     assert sum(d.label=='Download activity log' for d in at.get('download_button'))==1
     assert any(d.label=='Download activity log' for d in at.sidebar.get('download_button'))
@@ -672,8 +673,20 @@ def test_zip_backup_resumes_at_first_incomplete_screen():
     at.session_state['_next_stage']=STAGES[6]
     at.run()
     assert at.sidebar.radio[0].value==STAGES[2]
+    from ml_lab.portable import STATE_KEYS
+    from ml_lab.export_ui import archive_bytes
+    from ml_lab.repository import activity_entries
+    previous=at.session_state['project']['latest_snapshot']
+    assert not any(b.label=='Generate project ZIP' for b in at.button)
+    at.sidebar.download_button(key='sidebar_download_zip').click().run()
+    healthy(at)
+    project=at.session_state['project']
+    assert project['latest_snapshot']!=previous
+    work={k:at.session_state[k] for k in STATE_KEYS if k in at.session_state}
+    payload=archive_bytes(project,work,activity_entries(project['id']),{})
     at.sidebar.radio[0].set_value(STAGES[0]).run()
-    click(at,'Generate project ZIP')
+    assert sum(b.label=='Download project ZIP' for b in at.download_button)==1
+    assert not any(e.label=='Save a project ZIP' for e in at.expander)
     assert 'export' not in at.session_state['completed_steps']
     script=f"""
 import io,runpy
@@ -686,7 +699,7 @@ with patch.object(st,'file_uploader',side_effect=upload):
     runpy.run_path({str(APP)!r},run_name='__main__')
 """
     resumed=AppTest.from_string(script,default_timeout=120)
-    resumed.session_state['_test_zip']=at.session_state['export_zip']['data']
+    resumed.session_state['_test_zip']=payload
     resumed.run()
     resumed.radio(key='project_action').set_value('Load project').run()
     click(resumed,'Load project')

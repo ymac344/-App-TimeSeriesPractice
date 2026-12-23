@@ -21,7 +21,7 @@ from ml_lab.artifacts import manifest, predict_batch, drift_report
 from ml_lab.graph_ui import graph_builder
 from ml_lab.feature_ui import feature_editor
 from ml_lab.training_ui import training_page
-from ml_lab.export_ui import export_page
+from ml_lab.export_ui import archive_controls, export_page
 from ml_lab.monitoring import distribution_report, performance_comparison, show_monitoring
 from ml_lab.drafts import sync_controls, remember_controls, review_steps, clear_drafts
 from ml_lab.progress import WORKFLOW, STAGES, complete, invalidate_from, reset_dataset, inferred_progress, available_stages
@@ -87,7 +87,6 @@ def clear_study(study,label):
     clear_drafts(S,('explore','pipeline','train','final'))
     S.pop('report_plots',None)
     S.pop('archived_plots',None)
-    S.pop('export_zip',None)
     S.pop('_restored_seal',None)
     S.pop('training_controls',None)
     for k in list(S):
@@ -100,11 +99,11 @@ with st.sidebar:
     stage=st.radio('Modeling workflow',available,format_func=workflow_labels.__getitem__,key='stage',help='Complete each step to reveal the next one. ✓ means complete. ↻ means review after a change.')
     if S.project:
         if any(key in review for key,label in WORKFLOW if label in available):st.caption('↻ Needs review after changes')
-        if len(available)<len(STAGES):st.caption('Save a ZIP anytime in Project details.')
         if S.pending_edits:st.caption('Drafts autosave when you switch screens. Confirm changes on each screen to use them.')
         st.caption('Project: '+S.project['name'])
         if st.button('Save workflow now'):
             if save_project('Manual workflow snapshot'):st.success('Saved to disk.')
+        archive_slot=st.empty()
         if S.get('project_last_save'):st.caption('Last saved: '+S.project_last_save[:19])
         if S.get('project_save_error'):st.warning('Unsaved changes: '+S.project_save_error)
     st.divider()
@@ -643,6 +642,11 @@ try:
 except Exception as e:
     st.error(f'The step could not be completed: {e}')
     st.caption('Your existing study is retained. Check input types and settings before retrying.')
+
+# Build the backup after the current screen has recorded its settings and plots.
+if S.project:
+    with archive_slot.container():
+        archive_controls(sidebar=True)
 
 with activity_placeholder.container():
     activity_panel()
