@@ -4,7 +4,7 @@ import json
 import time
 import warnings
 import numpy as np
-from ml_lab.feature_steps import filtered_study
+from ml_lab.feature_steps import filtered_study, lag_keys, lag_requests
 import pandas as pd
 from sklearn.base import clone
 from sklearn.compose import ColumnTransformer
@@ -132,7 +132,12 @@ def validate_config(study, cfg):
         raise ValueError('Select at least one predictor.')
     if len(set(features)) != len(features):
         raise ValueError('A column cannot be both numeric and categorical.')
-    if study['target'] in features or study.get('group') in features:
+    group = study.get('group')
+    rules = cfg.get('feature_rules', {})
+    requests = lag_requests(rules)
+    group_match = (rules.get(group, {}).get('input_only') and group not in requests
+                   and any(group in lag.get('match', []) for lag in requests.values()))
+    if study['target'] in features or (group in features and not group_match):
         raise ValueError('The target and group identifier must not be predictors.')
     if set(features)-set(study['data'].columns):
         raise ValueError('Selected predictors are not in this dataset.')
@@ -140,6 +145,29 @@ def validate_config(study, cfg):
         if set(cfg['feature_rules']) != set(features):
             raise ValueError('Each selected feature needs a processing rule.')
         seen = set(study['data'].columns)
+        if requests:
+            first = next(iter(requests.values()))
+            time, match = first['time'], first.get('match', [])
+            if time in match or len(set(match)) != len(match) or set(match) - set(features):
+                raise ValueError('Choose distinct matching columns separate from the temporal feature.')
+        for source, lag in requests.items():
+            if lag['time'] != time or lag.get('match', []) != match or source in match:
+                raise ValueError('Use the same time and matching columns for all lagged features, separate from their sources.')
+            if lag['time'] not in features or lag['time'] == source:
+                raise ValueError('Choose a separate predictor as the time column.')
+            if lag['name'] in seen:
+                raise ValueError(f"Column {lag['name']} already exists. Choose a different lag.")
+            seen.add(lag['name'])
+        if requests:
+            # Check uniqueness across partitions, without looking at held-out outcomes.
+            active = filtered_study(study, cfg, ('train', 'val', 'test'))
+            ids = np.concatenate([active[p] for p in ('train', 'val', 'test')])
+            columns = [time, *match]
+            frame = study['data'].iloc[ids][columns]
+            numeric = [c for c in columns if c in cfg['numeric']]
+            categories = [c for c in columns if c not in numeric]
+            clean = FeatureBuilder(numeric, categories, missing_rules=cfg.get('missing_rules'))._base(frame)
+            lag_keys(clean, time, match)
         for item in cfg['formulas']:
             name = item['name']
             if not name or name in seen:

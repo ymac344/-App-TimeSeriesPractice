@@ -60,8 +60,8 @@ def test_full_regression_workflow_and_lock():
     assert at.sidebar.radio[0].value=='8 · Export'
     click(at,'Generate Jupyter notebook')
     assert any(d.label=='Download Jupyter notebook (.ipynb)' for d in at.get('download_button'))
-    assert any(d.label=='Download activity log' for d in at.get('download_button'))
-    assert not any(d.label=='Download activity log' for d in at.sidebar.get('download_button'))
+    assert sum(d.label=='Download activity log' for d in at.get('download_button'))==1
+    assert any(d.label=='Download activity log' for d in at.sidebar.get('download_button'))
 
 def test_classification_smoke():
     from ml_lab.sample import sample_data
@@ -465,3 +465,76 @@ def test_binary_editor_remembers_positive_value():
     final = final_fit(study, run)
     loaded, _ = load_bundle(export_bundle(final["pipeline"], manifest(study, final)))
     assert loaded.named_steps["features"].transform(frame.head(2)).flag.tolist() == [0, 1]
+
+
+def test_lag_only_model_and_sidebar_log():
+    import numpy as np
+    import pandas as pd
+    from ml_lab.artifacts import manifest, load_bundle, export_bundle
+    from ml_lab.engine import final_fit
+    from ml_lab.search import train_search
+    raw = pd.DataFrame({"period": range(100), "price": np.arange(100) * 2, "sales": range(100)})
+    at = uploaded_app(raw)
+    assert [b.label for b in at.sidebar.get("download_button")].count("Download activity log") == 1
+    click(at, "Create study")
+    click(at, "Continue to pipeline")
+    at.checkbox(key="cfg_feature_0_include").uncheck()
+    at.checkbox(key="cfg_feature_1_include").uncheck()
+    at.selectbox(key="cfg_lag_time").set_value("period").run()
+    healthy(at)
+    at.checkbox(key="cfg_lag_1_use").check().run()
+    at.number_input(key="cfg_lag_1_periods").set_value(2)
+    at.selectbox(key="cfg_lag_1_fill").set_value("Zero")
+    click(at, "Apply pipeline")
+    preview = at.session_state["cfg_feature_preview"]
+    assert list(preview) == ["price_lag_2"]
+    history = at.session_state["cfg_lag_preview"]
+    assert history.period.is_monotonic_increasing
+    assert history.price_lag_2.equals(history.price.shift(2))
+    study = at.session_state["study"]
+    training = study["data"].iloc[study["train"]]
+    expected = training.sort_values("period").price.shift(2).fillna(0)
+    np.testing.assert_array_equal(preview.price_lag_2, expected.loc[preview.index])
+    reopened = AppTest.from_file(str(APP), default_timeout=120).run()
+    click(reopened, "Open selected project")
+    stage(reopened, 2)
+    assert reopened.selectbox(key="cfg_lag_time").value == "period"
+    assert reopened.number_input(key="cfg_lag_1_periods").value == 2
+    click(reopened, "Continue to model training")
+    select_models(reopened, ["Linear / logistic"])
+    click(reopened, "Train selected models")
+    click(reopened, "Compute validation permutation importance")
+    assert any("price_lag_2" in table.value["Feature"].tolist() for table in reopened.dataframe if "Feature" in table.value)
+    stage(reopened, 2)
+    assert not reopened.checkbox(key="cfg_feature_1_include").value
+    run = train_search(study, reopened.session_state["config"], "Linear / logistic", {})
+    final = final_fit(study, run)
+    loaded, meta = load_bundle(export_bundle(final["pipeline"], manifest(study, final)))
+    assert set(meta["features"]) == {"price", "period"}
+    future = pd.DataFrame({"period": [102, 100, 101], "price": [204, 200, 202]})
+    out = loaded.named_steps["features"].transform(future)
+    assert out.price_lag_2.iloc[0] == 200
+
+
+def test_lag_matching_editor_checks_sku_and_store():
+    import pandas as pd
+    frame = pd.DataFrame([(week,sku,store,week*5+store,week+1) for week in range(20)
+                          for sku in ("X","Y") for store in (1,2)],
+                         columns=["week","sku","store","price","sales"])
+    at = uploaded_app(frame)
+    click(at,"Create study")
+    click(at,"Continue to pipeline")
+    at.selectbox(key="cfg_lag_time").set_value("week").run()
+    match = at.multiselect(key="cfg_lag_match_1")
+    assert set(match.options)=={"sku","store","price"}
+    match.set_value(["sku"]).run()
+    at.checkbox(key="cfg_lag_3_use").check().run()
+    next(b for b in at.button if b.label=="Apply pipeline").click().run()
+    assert any("duplicate combinations" in e.value for e in at.error)
+    at.multiselect(key="cfg_lag_match_1").set_value(["sku","store"]).run()
+    click(at,"Apply pipeline")
+    assert at.session_state["cfg_lag_counts"]["price_lag_1"] > 0
+    resumed = AppTest.from_file(str(APP),default_timeout=120).run()
+    click(resumed,"Open selected project")
+    stage(resumed,2)
+    assert resumed.multiselect(key="cfg_lag_match_1").value == ["sku","store"]

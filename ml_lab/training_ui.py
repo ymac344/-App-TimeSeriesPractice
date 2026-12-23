@@ -1,7 +1,7 @@
 """Independent model cards and protocol-aware grid/randomized searches."""
 import json
 import numpy as np
-from ml_lab.feature_steps import filtered_study
+from ml_lab.feature_steps import filtered_study, lag_requests
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -138,6 +138,14 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
     plot_diagnostics(run['pipeline'],diagnostic,study['target'],study['task'])
     if st.button('Compute '+('validation' if validation else 'training')+' permutation importance',disabled=locked):
         features=run['config']['numeric']+run['config']['categorical']
-        result=permutation_importance(run['pipeline'],diagnostic[features],diagnostic[study['target']],n_repeats=3,random_state=study['seed'],scoring='neg_mean_absolute_error' if study['task']=='Regression' else 'balanced_accuracy')
+        estimator = run['pipeline']
+        inputs = diagnostic[features]
+        if lag_requests(run['config'].get('feature_rules', {})):
+            # Shuffling raw timestamps or IDs can create ambiguous matches.
+            inputs = estimator[:-1].transform(inputs)
+            estimator = estimator.named_steps['model']
+            features = list(inputs.columns)
+            st.caption('Importance uses the transformed columns so each lag is tested separately and observation IDs stay aligned.')
+        result=permutation_importance(estimator,inputs,diagnostic[study['target']],n_repeats=3,random_state=study['seed'],scoring='neg_mean_absolute_error' if study['task']=='Regression' else 'balanced_accuracy')
         dataframe(pd.DataFrame({'Feature':features,'Mean score decrease':result.importances_mean,'SD':result.importances_std}).sort_values('Mean score decrease',ascending=False),hide_index=True,width='stretch')
     if st.button('Continue to final test',type='primary'):go_stage(4)

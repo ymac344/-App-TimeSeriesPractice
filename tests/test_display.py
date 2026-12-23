@@ -41,8 +41,8 @@ def test_target_association_types_and_missing_pairs():
     a = pd.Series(['no','yes','no','yes'])
     b = pd.Series([0.,1.,0.,1.])
     assert target_association(a, b, 'Binary', 'Regression', ['yes','no'])[0] == 'r = -1.000'
-    assert target_association(a, b, 'Categorical', 'Regression')[0] == 'η = 1.000'
-    assert target_association(a, a, 'Categorical', 'Classification')[0] == 'V = 1.000'
+    assert target_association(a, b, 'Categorical', 'Regression')[0] == '—'
+    assert target_association(a, a, 'Categorical', 'Classification')[0] == '—'
     assert target_association(b, a, 'Numeric', 'Classification')[0] == 'r = 1.000'
     assert target_association(b, b*0, 'Numeric', 'Regression')[0] == '—'
 

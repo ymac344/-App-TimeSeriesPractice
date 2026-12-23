@@ -8,7 +8,7 @@ import streamlit as st
 
 from ml_lab.display import dataframe
 from ml_lab.engine import default_config, validate_config
-from ml_lab.feature_steps import DATE_PARTS, FeatureSteps, MATH, SCALERS, binary_labels, filtered_study, parse_dates
+from ml_lab.feature_steps import DATE_PARTS, FeatureSteps, MATH, SCALERS, binary_labels, filtered_study, parse_dates, lag_preview
 from ml_lab.progress import complete, invalidate_from
 
 
@@ -60,6 +60,7 @@ HISTOGRAM_STYLE = """
 
 def target_association(x, y, kind, task, levels=None):
     """Compare complete training pairs without imposing an order on nominal labels."""
+    classes = sorted(y.dropna().unique()) if task == "Classification" else []
     valid = x.notna() & y.notna()
     x, y = x[valid], y[valid]
     if len(x) < 2 or x.nunique() < 2 or y.nunique() < 2:
@@ -74,31 +75,18 @@ def target_association(x, y, kind, task, levels=None):
             return "—", "Binary features require two distinct training values."
         x = x.eq(levels[1]).astype(float)
         note += f"Input 1 = {levels[1]}. "
-    groups = kind == "Categorical"
-    classes = task == "Classification"
-    if classes and not groups and y.nunique() == 2:
-        positive = sorted(y.unique())[-1]
+    if kind == "Categorical":
+        return "—", "Pearson correlation requires numbers. Choose Binary for two labels."
+    if task == "Classification":
+        if len(classes) != 2:
+            return "—", "Pearson correlation is unavailable for a multiclass target."
+        positive = classes[-1]
         y = y.eq(positive).astype(float)
         note += f"Target 1 = {positive}. "
-        classes = False
-    if not groups and not classes:
-        score = x.astype(float).corr(y.astype(float))
-        if not np.isfinite(score):
-            return "—", "No measurable variation in the paired values."
-        return f"r = {score:.3f}", note + "Pearson correlation with the target, from −1 to +1. The sign indicates direction."
-    if groups and x.nunique() == len(x):
-        return "—", "Every category is unique. There are no repeated groups to compare."
-    if groups and classes:
-        table = pd.crosstab(x.rename("feature"), y.rename("outcome")).to_numpy(dtype=float)
-        expected = np.outer(table.sum(axis=1), table.sum(axis=0)) / len(x)
-        chi2 = np.sum((table - expected)**2 / expected)
-        score = np.sqrt(chi2 / (len(x) * (min(table.shape) - 1)))
-        return f"V = {score:.3f}", note + "Cramér’s V measures categorical association from 0 to 1. Many categories can inflate it."
-    labels, numbers = (x, y) if groups else (y, x)
-    numbers = numbers.astype(float)
-    means = numbers.groupby(labels, observed=True).transform("mean")
-    score = np.sqrt(((means - numbers.mean())**2).sum() / ((numbers - numbers.mean())**2).sum())
-    return f"η = {score:.3f}", note + "Correlation ratio from 0 to 1. Larger values indicate greater differences between group means."
+    score = x.astype(float).corr(y.astype(float))
+    if not np.isfinite(score):
+        return "—", "No measurable variation in the paired values."
+    return f"r = {score:.3f}", note + "Pearson correlation with the target, from −1 to +1. The sign indicates direction."
 
 
 def association_html(x, y, kind, task, levels=None):
@@ -186,7 +174,83 @@ def controls(left, right, kind, saved, key, locked, training_column=None):
     return {"missing": fill, "steps": steps}
 
 
+def lag_editor(study, cfg, saved, kinds, locked):
+    st.subheader("Lagged features")
+    st.caption("Choose a time column and the identifiers that define one series, then check the features to lag.")
+    prior = {name: spec["lag"] for name, spec in saved.items() if "lag" in spec}
+    choices = [None, *kinds]
+    previous = next((lag["time"] for lag in prior.values()), None)
+    time = st.selectbox("Temporal feature", choices, index=choices.index(previous) if previous in choices else 0,
+                        format_func=lambda c: "Select a date or period column" if c is None else c,
+                        key="cfg_lag_time", disabled=locked,
+                        help="Use a complete numeric period or date. Uncheck the input above if it should only determine sort order. Time and matching columns must identify a unique row.")
+    if time is None:
+        return {}
+    options = [c for c in study["data"] if c not in (time, study["target"])]
+    default_match = next((lag.get("match", []) for lag in prior.values()), [])
+    match = st.multiselect("Match observations by", options,
+        default=[c for c in default_match if c in options], key=f"cfg_lag_match_{choices.index(time)}",
+        placeholder="Choose SKU, store or other IDs",
+        disabled=locked, help="Select all columns that identify the same item across periods. Leave empty only for one series with unique times. Uncheck these inputs above to use them only for matching.")
+    st.caption("Each time and ID combination must be unique. A lag of 1 looks for the same IDs in the preceding distinct period. A missing match leaves a gap, including the first period.")
+    if not (set(kinds) - set(match) - {time}):
+        st.info("Leave at least one column available as a lag source.")
+    if study.get("split_strategy") != "Sequential":
+        st.info("For forecasting, sort the source file by time and choose Sequential under Split & evaluation. Sorting for lags does not change the existing split.")
+    def require_input(name):
+        if name not in cfg["feature_rules"]:
+            kind = kinds.get(name, "Categorical")
+            cfg["numeric" if kind == "Numeric" else "categorical"].append(name)
+            cfg["feature_rules"][name] = {"input_only": True, "kind": kind, "missing": "Keep missing", "steps": []}
+        return cfg["feature_rules"][name]
+
+    scores = {}
+    for i, (source, kind) in enumerate(kinds.items()):
+        if source == time or source in match:
+            continue
+        key = f"cfg_lag_{i}"
+        original = prior.get(source, {})
+        check, number, fill = st.columns([1.5, 1, 1.5], vertical_alignment="center")
+        title = re.sub(r"([\\`*_{}\[\]()#+.!|$<>~])", r"\\\1", source)
+        if not check.checkbox(title, value=bool(original), key=key + "_use", disabled=locked,
+                              help="Create a separate lagged predictor. The checkbox above controls whether the current value is also included."):
+            continue
+        periods = number.number_input("Periods back", min_value=1, max_value=len(study["train"])-1,
+                                      value=original.get("periods", 1), step=1, key=key + "_periods", disabled=locked,
+                                      help="For a lag of 2, look up the same IDs two distinct periods earlier. This adds one column.")
+        require_input(time)
+        for column in match:
+            require_input(column)
+        rule = require_input(source)
+        name = f"{source}_lag_{periods}"
+        lag = dict(name=name, time=time, match=match, periods=periods, kind=kind, steps=[])
+        fills = ["Keep missing", "Most frequent"]
+        if kind == "Numeric":
+            fills += ["Median", "Mean", "Zero"]
+        elif kind == "Binary":
+            lag["levels"] = rule.get("levels") or sorted(binary_labels(study["data"][source].iloc[study["train"]]).dropna().unique().tolist())
+            fills.append("Zero")
+        elif kind == "Date":
+            lag["date_parts"] = rule.get("date_parts", {})
+            if not any(mode != "Ignored" for mode in lag["date_parts"].values()):
+                lag["date_parts"] = dict.fromkeys(DATE_PARTS, "Numerical")
+                check.caption("Lag uses all four calendar parts.")
+        else:
+            lag["steps"] = ["One-hot"]
+            fills.append("Missing label")
+        default = original.get("missing")
+        lag["missing"] = fill.selectbox(
+            "Missing lag values", fills, index=fills.index(default) if default in fills else 0,
+            key=key + "_fill", disabled=locked,
+            help="The first rows have no earlier observation. Keep those gaps or fill them using this rule, fitted separately in each training fold.")
+        rule["lag"] = lag
+        check.text(name)
+        scores[name] = check.empty()
+    return scores
+
+
 def feature_editor(study, save_project, go_stage):
+    feature_kinds = {}
     state = st.session_state
     locked = state.final is not None
     applied = state.config
@@ -197,7 +261,7 @@ def feature_editor(study, save_project, go_stage):
     if not saved and (applied.get("graph") is None or applied["graph"]["nodes"]):
         st.info("An existing pipeline is active. The rows below are a new draft. Apply them only if you want to replace that pipeline.")
     st.caption("Check the features to include. Hover over Histogram for training data. Missing counts show training, validation (Val) and test rows separately.")
-    st.caption("Training association with the target: Pearson r for numeric pairs, correlation ratio η for grouped values, and Cramér’s V for two categorical variables. Hover over a score for details.")
+    st.caption("Pearson r uses complete training pairs only. Hover for details. A dash means correlation is unavailable.")
     st.html(HISTOGRAM_STYLE)
     for i, name in enumerate(train.columns):
         if name == study["group"]:
@@ -210,7 +274,7 @@ def feature_editor(study, save_project, go_stage):
             label = label.container(gap=None)
             # Column names are user data, not Markdown links or formatting.
             title = re.sub(r"([\\`*_{}\[\]()#+.!|$<>~])", r"\\\1", name)
-            included = label.checkbox(title, value=target or bool(prior) or name in applied["numeric"] + applied["categorical"],
+            included = label.checkbox(title, value=target or (not saved.get(name, {}).get("input_only") and (bool(prior) or name in applied["numeric"] + applied["categorical"])),
                 key=key+"_include", disabled=target or locked,
                 help="The target is required for training and is never a predictor." if target else "Uncheck to omit this column from training and future prediction inputs.")
             if target:
@@ -226,6 +290,7 @@ def feature_editor(study, save_project, go_stage):
             kind = role.selectbox("Feature type", kinds, index=kinds.index(initial), key=key + "_type",
                                   disabled=locked or not included,
                                   help="Use Numeric for measurements, Categorical for labels, Binary for two values, or Date for calendar features.")
+            feature_kinds[name] = kind
             if not included:
                 distribution(label, study, name, kind, prior.get("levels"))
                 steps.caption("Excluded from the model.")
@@ -240,10 +305,13 @@ def feature_editor(study, save_project, go_stage):
             cfg["numeric" if kind == "Numeric" else "categorical"].append(name)
             cfg["feature_rules"][name] = spec
 
+    lag_scores = lag_editor(study, cfg, saved, feature_kinds, locked)
+    lag_placeholder = st.empty()
+
     st.subheader("Custom features")
     st.caption("Use numeric inputs after filling gaps and before scaling. Each formula adds a column and can reference earlier formulas. Row exclusions are checked before filling gaps.")
     with st.expander("Formula examples and available inputs"):
-        inputs = cfg["numeric"] + [c for c, rule in cfg["feature_rules"].items() if rule.get("kind") == "Binary"]
+        inputs = [c for c, rule in cfg["feature_rules"].items() if not rule.get("input_only") and (c in cfg["numeric"] or rule.get("kind") == "Binary")]
         st.text("Numeric and binary inputs: " + ", ".join(f"[{c}]" for c in inputs))
         for source, math in [
             (r"\frac{[distance_km]}{[weight_kg]}", r"\frac{\text{distance\_km}}{\text{weight\_kg}}"),
@@ -278,7 +346,7 @@ def feature_editor(study, save_project, go_stage):
         cfg["formulas"] = [item for item in cfg["formulas"] if item["missing"] != "Exclude column"]
     changed = cfg != applied
     apply = st.button("Apply pipeline", type="primary", disabled=locked)
-    restore_preview = not changed and cfg["formulas"] and "cfg_feature_preview" not in state
+    restore_preview = not changed and (cfg["formulas"] or lag_scores) and "cfg_feature_preview" not in state
     if apply or restore_preview:
         try:
             validate_config(study, cfg)
@@ -289,9 +357,14 @@ def feature_editor(study, save_project, go_stage):
         except (ValueError, TypeError, OverflowError) as error:
             st.error(f"Pipeline unchanged. {error}")
             return
+        if lag_scores:
+            state.cfg_lag_preview, state.cfg_lag_counts = lag_preview(builder.fitted_, cfg["feature_rules"])
         state.cfg_formula_scores = {
             item["name"]: association_html(preview[item["name"]], train.loc[preview.index, study["target"]], "Numeric", study["task"])
             for item in cfg["formulas"]}
+        for name in lag_scores:
+            if name in preview:
+                state.cfg_formula_scores[name] = association_html(preview[name], train.loc[preview.index, study["target"]], "Numeric", study["task"])
         state.cfg_feature_preview = preview.head(12)
         state.cfg_dropped = [len(study[p]) - len(selected[p]) for p in ("train", "val", "test")]
         state.cfg_unfilled = preview.columns[preview.isna().any()].tolist()
@@ -299,13 +372,27 @@ def feature_editor(study, save_project, go_stage):
             state.config = cfg
             invalidate_from(state, "train")
             complete(state, "pipeline")
-            save_project("Applied feature settings and formulas")
+            message = "Applied feature settings and formulas"
+            if lag_scores:
+                first = next(rule["lag"] for rule in cfg["feature_rules"].values() if "lag" in rule)
+                keys = [first["time"], *first["match"]]
+                message += " with lags " + ", ".join(lag_scores) + " matched by " + ", ".join(keys)
+            save_project(message)
             changed = False
             st.success(f"Pipeline applied with {preview.shape[1]} output features.")
     if changed:
         st.caption("Apply these settings to replace the current pipeline. Earlier experiments keep their original settings.")
     elif "cfg_feature_preview" in state:
+        if lag_scores and "cfg_lag_preview" in state:
+            with lag_placeholder.container():
+                st.success("Time and matching columns uniquely identify all retained rows.")
+                for column, matched in state.cfg_lag_counts.items():
+                    st.text(f"{column} · {matched:,} matched · {len(state.cfg_lag_preview) - matched:,} unmatched training rows")
+                st.caption("Training rows before imputation. A blank matched period means there was no earlier row for these IDs. A matched period with a blank value means the source itself was missing.")
+                dataframe(state.cfg_lag_preview, hide_index=True, width="stretch", height=260)
         for name, score in state.get("cfg_formula_scores", {}).items():
+            if name in lag_scores:
+                lag_scores[name].html(score)
             if name in formula_scores:
                 formula_scores[name].html("After processing " + score)
         if any(state.get("cfg_dropped", [])):

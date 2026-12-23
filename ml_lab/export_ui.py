@@ -1,4 +1,4 @@
-"""Download the current workflow as a notebook and the complete project log."""
+"""Download the current workflow as a notebook."""
 import streamlit as st
 from ml_lab import repository as repo
 from ml_lab.notebook_export import build_notebook
@@ -36,6 +36,3 @@ def export_page():
         st.download_button('Download Jupyter notebook (.ipynb)',notebook['data'],'ml_workflow.ipynb','application/x-ipynb+json',disabled=stale,on_click=exported,args=('Jupyter notebook',))
     st.link_button('Open Google Colab','https://colab.research.google.com/')
     st.caption('In Colab, choose File → Upload notebook, select the downloaded file, and run the setup cell first. If prompted, restart the session before running all cells.')
-    st.subheader('Activity log')
-    st.caption('The complete timestamped history of saved project actions, in a plain-text file.')
-    st.download_button('Download activity log',repo.activity_text(S.project['id']).encode('utf-8'),'activity.log','text/plain',on_click=exported,args=('activity log',))

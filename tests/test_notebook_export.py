@@ -28,6 +28,7 @@ def example_state(graph=False,finalized=True):
     if graph == 'features':
         cfg.update(graph=None,feature_rules={c:dict(missing='Median',steps=['Standard']) for c in ['x','z']},
                    formulas=[dict(name='combined',formula=r'\sqrt{x^2+z^2}',missing='Zero',steps=['Robust'])])
+        cfg['feature_rules']['x']['lag'] = dict(name='x_lag_1',time='date',periods=1,kind='Numeric',steps=[],missing='Median')
         cfg['feature_rules']['date'] = dict(missing='Exclude row',steps=[],date_parts={'Month':'Binary','Year':'Numerical'})
     run=train_search(study,cfg,'Linear / logistic',{'C':[.5,1.]} if graph else {'alpha':[.1,1.]})
     run.update(id='R01',label='Trial',note='A documented experiment')

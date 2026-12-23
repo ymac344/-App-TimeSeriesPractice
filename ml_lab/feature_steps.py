@@ -155,7 +155,7 @@ def eligible_rows(frame, cfg):
     if any(s["missing"] == "Exclude row" for s in formulas):
         inputs = {c: base[c].to_numpy(dtype=float) for c in cfg["numeric"]}
         for name, rule in rules.items():
-            if rule.get("kind") == "Binary":
+            if rule.get("kind") == "Binary" and not rule.get("input_only"):
                 inputs[name] = binary_values(base[name], rule)
         for spec in formulas:
             values = formula_values(spec["formula"], inputs)
@@ -179,6 +179,95 @@ def filtered_study(study, cfg, parts=("train", "val")):
     return result
 
 
+def lag_keys(frame, time, match, order_kind=None):
+    """Normalize and validate one observation per combination of identifiers and period."""
+    numeric = pd.to_numeric(frame[time], errors="coerce").replace([np.inf, -np.inf], np.nan)
+    if order_kind is None:
+        order_kind = "numeric" if numeric.notna().all() else "date"
+    order = numeric if order_kind == "numeric" else parse_dates(frame[time])
+    if order.isna().any():
+        raise ValueError(f"{time}: provide a valid date or numeric period on every retained row.")
+    keys = pd.DataFrame({time: order.reset_index(drop=True)})
+    for column in match:
+        values = frame[column].astype("string").str.strip().reset_index(drop=True)
+        if values.isna().any() or values.eq("").any():
+            raise ValueError(f"{column}: missing matching values. Fill them or exclude those rows.")
+        keys[column] = values
+    duplicate = keys.duplicated(keep=False)
+    if duplicate.any():
+        count = len(keys[duplicate].drop_duplicates())
+        raise ValueError(f"{int(duplicate.sum())} rows share {count} duplicate combinations of "
+                         f"{', '.join(keys.columns)}. Add matching columns or resolve duplicates.")
+    return keys, order_kind
+
+
+def lag_positions(keys, periods):
+    """Return the source position or -1 for an absent key, never a different series."""
+    time = keys.columns[0]
+    ordinal = pd.factorize(keys[time], sort=True)[0]
+    current = keys.copy()
+    current[time] = ordinal
+    earlier = current.copy()
+    earlier[time] -= periods
+    return pd.MultiIndex.from_frame(current).get_indexer(pd.MultiIndex.from_frame(earlier))
+
+
+def lag_requests(rules):
+    return {name: rule["lag"] for name, rule in rules.items() if "lag" in rule}
+
+
+def ordered_lags(base, rules, fitted, fitting):
+    """Look up earlier raw predictors across training history and the current batch."""
+    requests = lag_requests(rules)
+    if not requests:
+        return {}
+    first = next(iter(requests.values()))
+    time, match = first["time"], first.get("match", [])
+    keys, order_kind = lag_keys(base, time, match, fitted.get("lag_order"))
+    if fitting:
+        fitted["lag_order"] = order_kind
+        fitted["lag_history"] = {c: base[c].tolist() for c in [time, *match, *requests]}
+        combined = base.reset_index(drop=True)
+    else:
+        history = pd.DataFrame(fitted["lag_history"])
+        previous, _ = lag_keys(history, time, match, order_kind)
+        # Replaying a fitted row must not double-count it or overwrite another SKU.
+        keep = ~pd.MultiIndex.from_frame(previous).isin(pd.MultiIndex.from_frame(keys))
+        keys = pd.concat([previous.loc[keep], keys], ignore_index=True)
+        combined = pd.concat([history.loc[keep], base[list(history)]], ignore_index=True)
+    lagged, positions = {}, {}
+    for source, request in requests.items():
+        periods = request["periods"]
+        if not isinstance(periods, int) or periods < 1:
+            raise ValueError("Periods back must be a positive integer.")
+        if periods not in positions:
+            positions[periods] = lag_positions(keys, periods)[len(keys)-len(base):]
+        index = positions[periods]
+        if fitting and (index < 0).all():
+            raise ValueError(f"{source}: no matching training rows {periods} period(s) back. Check the matching columns or choose a shorter lag.")
+        # A RangeIndex has no -1 label, so reindex leaves unmatched observations missing.
+        lagged[request["name"]] = combined[source].reindex(index).set_axis(base.index)
+    return lagged
+
+
+def lag_preview(fitted, rules):
+    history = pd.DataFrame(fitted["lag_history"])
+    requests = lag_requests(rules)
+    first = next(iter(requests.values()))
+    time = first["time"]
+    keys, _ = lag_keys(history, time, first.get("match", []), fitted["lag_order"])
+    counts = {}
+    for source, request in requests.items():
+        index = lag_positions(keys, request["periods"])
+        counts[request["name"]] = int((index >= 0).sum())
+        label = f"Matched period (lag {request['periods']})"
+        if label not in history:
+            history[label] = history[time].reindex(index).to_numpy()
+        history[request["name"]] = history[source].reindex(index).to_numpy()
+    order = keys.sort_values(list(keys.columns), kind="stable").index
+    return history.iloc[order].reset_index(drop=True), counts
+
+
 class FeatureSteps(FeatureBuilder):
     """Fit each imputer and each ordered processing step on the current fold."""
     def __init__(self, numeric, categorical, rules, formulas, missing_rules=None):
@@ -192,8 +281,16 @@ class FeatureSteps(FeatureBuilder):
             self.fitted_ = {}
         inputs, outputs = {}, {}
         specs = [(c, self.rules[c]) for c in self.numeric + self.categorical]
+        lagged = ordered_lags(base, self.rules, self.fitted_, fitting)
+        for source, rule in self.rules.items():
+            if "lag" in rule:
+                lag = rule["lag"]
+                base[lag["name"]] = lagged[lag["name"]]
+                specs.append((lag["name"], lag))
         for name, spec in specs + [(f["name"], f) for f in self.formulas]:
-            categorical = name in self.categorical
+            if spec.get("input_only"):
+                continue
+            categorical = name in self.categorical or spec.get("kind") == "Categorical"
             if "date_parts" in spec:
                 for label, column in date_outputs(name, spec, base[name], self.fitted_, fitting):
                     if label in outputs:

@@ -116,6 +116,9 @@ def activity_panel():
         return
     try:
         entries=repo.activity_entries(S.project['id'])
+        st.download_button('Download activity log', repo.activity_text(S.project['id']).encode('utf-8'),
+                           'activity.log', 'text/plain', on_click='ignore', icon=':material/download:',
+                           help='Download the full timestamped history for this project.')
         with st.container(height=300):
             items=[]
             for entry in reversed(entries[-15:]):
@@ -124,5 +127,4 @@ def activity_panel():
                 items.append(f'<div style="margin:0 0 7px;line-height:1.3;font-size:12px;overflow-wrap:anywhere"><span style="font-size:10px;opacity:0.65">{timestamp}</span><br>{message}</div>')
             st.markdown('<div aria-label="Recent project activity">'+''.join(items)+'</div>',unsafe_allow_html=True)
         st.caption('Latest 15 actions · full history saved as activity.log in the project folder.')
-        st.caption('Download the complete log from Export.')
     except (OSError,ValueError) as error:st.warning('Could not read the activity log: '+str(error))

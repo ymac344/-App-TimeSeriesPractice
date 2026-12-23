@@ -120,3 +120,62 @@ def test_binary_mapping_missing_values_and_unseen_labels():
     rule.update(levels=["No", "Yes", "Maybe"])
     with pytest.raises(ValueError, match="exactly two"):
         builder.fit(raw)
+
+
+def test_temporal_sort_multiple_lags_and_batch_history():
+    cfg = {"day":dict(input_only=True, steps=[],missing="Keep missing")}
+    for source, periods in [("price",1),("volume",2)]:
+        cfg[source] = dict(steps=[], missing="Keep missing",
+                           lag=dict(time="day", name=f"{source}_lag_{periods}", kind="Numeric",
+                                    periods=periods, steps=[], missing="Keep missing"))
+    builder = FeatureSteps(["price","volume"], ["day"], cfg, [])
+    train = pd.DataFrame({"day":["2025-02-10","2025-01-01","2025-02-05"],
+                          "price":[50,10,30], "volume":[5,1,3]},index=[7,3,4])
+    preview = builder.fit_transform(train)
+    np.testing.assert_allclose(preview.price_lag_1,[30,np.nan,10],equal_nan=True)
+    np.testing.assert_allclose(preview.volume_lag_2,[1,np.nan,np.nan],equal_nan=True)
+    pd.testing.assert_frame_equal(preview,builder.transform(train))
+    new = pd.DataFrame({"day":["2025-04-01","2025-02-01"],"price":[80,20],"volume":[8,2]})
+    scored=builder.transform(new)
+    assert scored.price_lag_1.tolist()==[50,10]
+    assert scored.volume_lag_2.iloc[0]==3
+    assert np.isnan(scored.volume_lag_2.iloc[1])
+    with pytest.raises(ValueError,match="valid date"):
+        builder.transform(new.assign(day="invalid"))
+
+
+def test_lags_match_composite_ids_and_do_not_jump_over_missing_periods():
+    from ml_lab.feature_steps import lag_preview
+    rules = {c: dict(input_only=True, steps=[], missing="Keep missing") for c in ["week","sku","store","price"]}
+    rules["price"]["lag"] = dict(time="week",match=["sku","store"],name="prior",periods=1,
+                                 kind="Numeric",steps=[],missing="Keep missing")
+    raw = pd.DataFrame({"week":[3,1,1,2,1,2,3], "sku":["A","A","B","B","A","A","A"],
+                        "store":[1,1,1,1,2,2,2], "price":[13,11,31,32,21,22,23]})
+    builder = FeatureSteps(["price","week"],["sku","store"],rules,[])
+    preview = builder.fit_transform(raw)
+    np.testing.assert_allclose(preview.prior,[np.nan,np.nan,np.nan,31,np.nan,21,22],equal_nan=True)
+    history,counts = lag_preview(builder.fitted_,rules)
+    assert counts == {"prior":3}
+    assert history.week.is_monotonic_increasing
+    assert history["Matched period (lag 1)"].notna().sum() == 3
+    batch = pd.DataFrame({"week":[4,4,4,4], "sku":["A","A","B","C"], "store":[2,1,1,1], "price":[24,14,34,41]})
+    np.testing.assert_allclose(builder.transform(batch).prior,[23,13,np.nan,np.nan],equal_nan=True)
+    with pytest.raises(ValueError,match="duplicate combinations"):
+        builder.transform(pd.concat([batch,batch]))
+    with pytest.raises(ValueError,match="missing matching values"):
+        builder.transform(batch.assign(sku=None))
+    with pytest.raises(ValueError,match="duplicate combinations"):
+        clone(builder).fit(pd.concat([raw,raw.iloc[:1]]))
+
+
+def test_duplicate_id_and_period_across_splits_rejected():
+    df = pd.DataFrame({"week":np.arange(60),"sku":["A"]*60,"price":np.arange(60),"y":np.arange(60)})
+    study = split_study(df,"y","Regression",split_strategy="Sequential")
+    cfg = default_config(study)
+    cfg.update(graph=None,feature_rules={c:dict(missing="Keep missing", steps=[]) for c in ["week","sku","price"]},formulas=[])
+    cfg["feature_rules"]["price"]["lag"] = dict(time="week",match=["sku"],name="lag",periods=1,
+                                              kind="Numeric",steps=[],missing="Median")
+    validate_config(study,cfg)
+    study["data"].loc[59,"week"] = 1
+    with pytest.raises(ValueError,match="duplicate combinations"):
+        validate_config(study,cfg)

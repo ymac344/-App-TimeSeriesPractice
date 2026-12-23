@@ -29,7 +29,7 @@ In a second terminal run `./run_deployment.sh`, or:
 streamlit run serve_model.py --server.address 127.0.0.1 --server.port 8502
 ```
 
-The main workflow uses project persistence and CSV predictions; the Export screen offers a Colab-ready notebook and activity log, with no model-bundle loading. The separate legacy Prediction Desk at http://localhost:8502 can still open existing compatible model ZIPs through **Launch uploaded model**. Its single-row form uses the model's feature names, numeric types, and categorical reference values. It also accepts CSV/XLSX batches and records predictions with unique prediction IDs.
+The main workflow uses project persistence and CSV predictions; the Export screen offers a Colab-ready notebook, with no model-bundle loading. The separate legacy Prediction Desk at http://localhost:8502 can still open existing compatible model ZIPs through **Launch uploaded model**. Its single-row form uses the model's feature names, numeric types, and categorical reference values. It also accepts CSV/XLSX batches and records predictions with unique prediction IDs.
 
 Attach observed outcomes individually or upload a CSV with `prediction_id` and `actual` columns; download an outcomes template from the monitoring tab. Regression outcomes may be any finite number; classification outcomes must match a learned class. Regression reports MAE/RMSE and classification reports accuracy and a confusion table. Download logs before loading another model or ending the session. Input columns in the log have an `input__` prefix to distinguish them from prediction metadata. Logs remain in session memory.
 
@@ -63,9 +63,9 @@ Datasets are stored as Parquet; definitions and metadata use JSON; estimators us
 5. **Train & compare:** each model has its own inclusion checkbox, tunable parameter selection, candidate values, and grid/randomized-search controls. Compare the resulting selection scores and best settings.
 6. **Final test:** commit one model, refit it on all development rows, and evaluate once on the reserved test. This freezes the study.
 7. **Predict & monitor:** predict on new raw-input batches and inspect input drift and available outcome metrics.
-8. **Export:** generate a Google Colab-compatible Jupyter notebook and download the complete project activity log.
+8. **Export:** generate a Google Colab-compatible Jupyter notebook. Download the activity log from **Recent activity** in the sidebar.
 
-Workflow navigation shows a checkmark after a step is completed. Dataset selection and split creation mark their respective steps; **Continue to pipeline** completes exploration; generating/applying a pipeline and successful model training complete those stages. Successful final evaluation and batch prediction mark the remaining stages. The final Export step downloads a notebook and activity log; reopen a saved project to continue using its finalized model. Progress is stored with each workflow.
+Workflow navigation shows a checkmark after a step is completed. Dataset selection and split creation mark their respective steps; **Continue to pipeline** completes exploration; generating/applying a pipeline and successful model training complete those stages. Successful final evaluation and batch prediction mark the remaining stages. The final Export step downloads a notebook. Reopen a saved project to continue using its finalized model. Progress is stored with each workflow.
 
 Selecting a changed dataset saves the prior workflow, clears the active study and its downstream objects, and restarts progress after Dataset selection. Resplitting also resets downstream progress. Changing missing-value rules preserves valid partition membership but invalidates exploration and subsequent progress. Pipeline edits invalidate subsequent completion without deleting earlier experiment records.
 
@@ -73,7 +73,7 @@ Selecting a changed dataset saves the prior workflow, clears the active study an
 
 Predictors start checked. Uncheck a name to exclude that input. The target is checked and locked as the outcome, and both the target and optional group ID are kept out of predictors. Hover over **Histogram** for a training-only distribution. Missing counts appear separately for training, validation and test rows. Cross-validation uses folds of the training set instead of a separate validation set.
 
-The score beside **Histogram** uses complete training pairs before imputation. Hover for the sample size and encoding. Pearson’s r shows signed correlation for numbers, dates and binary values, including a two-class target. The correlation ratio η compares numeric values across groups. Cramér’s V measures association between categorical variables. A dash indicates insufficient variation or unusable groups. Applied custom formulas show scores after processing.
+The score beside **Histogram** uses complete training pairs before imputation. Hover for the sample size and encoding. Pearson’s r shows signed correlation for numbers, dates and binary values, including a two-class target. A dash appears for nominal categories, multiclass outcomes and columns without enough variation. Applied custom formulas show scores after processing.
 
 - **Exclude column** removes the whole input from the model and prediction template. **Exclude row** skips rows missing the selected input in each split and in new batches, without moving observations between splits. Exclusions are checked before imputation, including undefined custom formulas. Compare models on equivalent samples. Batch drift still describes the whole uploaded file.
 - **Date** accepts dates such as `2024-12-31`. Invalid values count as missing. Year, month, day of week (Monday = 1) and day of month each start **Ignored**. **Numerical** produces one calendar number. **Binary** produces 0/1 digits starting at the least significant bit, using 14, 4, 3 and 5 bits respectively. For example, month 5 produces 1, 0, 1, 0. A fully ignored date is omitted from the model and template.
@@ -85,6 +85,18 @@ The score beside **Histogram** uses complete training pairs before imputation. H
 For example, with the simulated shipment data, enter `\frac{[weight_kg]}{[pallets]}` for weight per pallet. Use brackets for names containing spaces. Supported syntax includes `+`, `-`, `*`, `/`, `^`, parentheses, `\times`, `\cdot`, `\frac{a}{b}`, `\sqrt{x}`, `log` (natural), `ln`, `log1p`, `exp`, `abs`, `sin` and `cos`. Only numeric inputs and arithmetic are allowed.
 
 **Apply pipeline** checks the settings and previews transformed training rows. Models learn missing-value replacements, encodings and scales separately in every training fold. Prediction files need only the selected raw predictors. The fitted pipeline recreates the custom features.
+
+### Lagged features
+
+Choose a date or numeric period under **Temporal feature** and select one or more identifiers under **Match observations by**. For example, select SKU and store if the same SKU appears at multiple stores. Leave the matching list empty only when there is one row per period. Each combination of time and IDs must be complete and unique after row exclusions. Duplicate combinations block application. The group ID from the split screen may serve as a matching key without becoming a predictor.
+
+Check a source such as `price` and set **Periods back** to 2 to add `price_lag_2`. Each selected source adds one lag. Uncheck its main feature box to omit its current value from the model. The temporal and ID fields can also be used solely for matching. Keep these fields and the lag source in prediction uploads. Targets cannot serve as lag sources.
+
+**Apply pipeline** shows a chronological training preview, matched periods and match counts. Periods are distinct sorted times from the available history and current batch. If February exists for other products but SKU A has no February row, SKU A’s March one-period lag is missing. A calendar month absent from the entire history does not add a period. Leading rows without earlier periods also have missing lags. The preview shows values before applying the selected missing-value rule.
+
+Each fit stores time, IDs and source values from its fitting rows. During prediction, a submitted row with the same time and IDs replaces its history entry for that batch. Separate batches do not update saved history.
+
+For forecasting, sort the original file chronologically before selecting **Sequential** in Split & evaluation. The lag operation itself preserves partition membership and restores input row order. Avoid random splits for evaluating future periods.
 
 ## Quick settings and graph builder
 
@@ -197,7 +209,7 @@ With observed outcomes, batch metrics are compared with the saved training, vali
 
 ### Project activity log
 
-The sidebar’s **Recent activity** panel replaces Active study and shows the latest 15 saved workflow actions, newest first, with UTC timestamps and plain-language descriptions. Dataset selection, split setup, applied preprocessing, graph changes, training, final evaluation, and batch predictions are recorded. Unapplied widget edits are not recorded as completed actions. Download the complete history from Export, or read `projects/<project-id>/activity.log`. This UTF-8 file is updated with successful saves and retained when the project is reopened or an older snapshot is selected. Permanently deleting a project also deletes its activity log. Existing projects recover history from their saved snapshot descriptions.
+The sidebar’s **Recent activity** panel replaces Active study and shows the latest 15 saved workflow actions, newest first, with UTC timestamps and plain-language descriptions. Dataset selection, split setup, applied preprocessing, graph changes, training, final evaluation, and batch predictions are recorded. Unapplied widget edits are not recorded as completed actions. Choose **Download activity log** under **Recent activity** in the left menu, or read `projects/<project-id>/activity.log`. This UTF-8 file is updated with successful saves and retained when the project is reopened or an older snapshot is selected. Permanently deleting a project also deletes its activity log. Existing projects recover history from their saved snapshot descriptions.
 
 ### Fully connected neural networks
 
