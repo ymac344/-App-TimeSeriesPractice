@@ -9,7 +9,7 @@ from ml_lab.display import dataframe, plot, summary_html
 def test_summary_explains_each_row_and_escapes_uploaded_text():
     frame = pd.DataFrame({"x": [1.23456, 2.0, None], "<b>label</b>": ["<img>", "<img>", "b"]})
     html = summary_html(frame)
-    assert html.count("<summary ") == len(frame.describe(include="all")) == 11
+    assert html.count("<span tabindex=") == len(frame.describe(include="all")) == 11
     assert "training data only" in html and "Median." in html
     assert "<td>1.617</td>" in html and "<td>2</td>" in html
     assert "<td>—</td>" in html

@@ -49,8 +49,8 @@ def new_project_panel():
     S=st.session_state
     st.caption('Create a project for your dataset, pipelines, and models.')
     with st.form('create_project_form'):
-        name=st.text_input('Project name',value='')
-        description=st.text_area('Project description (optional)')
+        name=st.text_input('Project name',value='',help='Choose a recognizable name to find this project later in the session.')
+        description=st.text_area('Project description (optional)',help='Describe the dataset and the question you want to answer.')
         create=st.form_submit_button('Create project',type='primary')
     if create:
         try:
@@ -78,7 +78,7 @@ def existing_project_panel():
     if not projects:st.info('No saved ModelPractice projects yet.')
     else:
         by_id={p['id']:p for p in projects}
-        selected=st.selectbox('Saved project',list(by_id),format_func=lambda key:by_id[key]['name']+' · '+by_id[key]['updated_utc'][:19]+' · '+key[:8],key='project_selected')
+        selected=st.selectbox('Saved project',list(by_id),format_func=lambda key:by_id[key]['name']+' · '+by_id[key]['updated_utc'][:19]+' · '+key[:8],key='project_selected',help='Choose a project to inspect its saved versions or reopen it.')
         meta=by_id[selected]
         if meta['description']:st.write(meta['description'])
         with st.expander('Project storage details'):
@@ -87,7 +87,7 @@ def existing_project_panel():
         snapshot_id=None
         if snapshots:
             by_snapshot={snap['id']:snap for snap in snapshots}
-            snapshot_id=st.selectbox('Saved workflow',list(by_snapshot),format_func=lambda key:by_snapshot[key]['created_utc'][:26]+' · '+by_snapshot[key]['reason']+' · '+key[-8:],key='project_snapshot')
+            snapshot_id=st.selectbox('Saved workflow',list(by_snapshot),format_func=lambda key:by_snapshot[key]['created_utc'][:26]+' · '+by_snapshot[key]['reason']+' · '+key[-8:],key='project_snapshot',help='Choose a snapshot to restore its dataset, settings and results.')
             with st.expander('Objects in this workflow'):
                 st.dataframe(by_snapshot[snapshot_id]['inventory'],hide_index=True,width='stretch')
         a,b=st.columns(2)

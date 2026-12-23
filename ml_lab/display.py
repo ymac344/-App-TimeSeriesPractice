@@ -30,7 +30,7 @@ def display_value(value):
 
 
 def summary_html(frame):
-    # Streamlit's grid supports column help only. Native disclosures also work on touch.
+    # Streamlit's grid supports column help only. Use a tooltip for each row label.
     headers = "".join(f'<th scope="col">{escape(str(c))}</th>' for c in frame.columns)
     rows = []
     for name, series in frame.describe(include="all").iterrows():
@@ -41,9 +41,9 @@ def summary_html(frame):
                 value = int(value)
             cells.append(f"<td>{escape(display_value(value))}</td>")
         rows.append(
-            f'<tr><th scope="row"><details><summary title="{help_text}">'
-            f'{name} <span aria-label="Explain {name}">?</span></summary>'
-            f'<div>{help_text}</div></details></th>{"".join(cells)}</tr>'
+            f'<tr><th scope="row"><div>{name} '
+            f'<span tabindex="0" title="{help_text}" aria-label="{help_text}">?</span>'
+            f'</div></th>{"".join(cells)}</tr>'
         )
     return """
     <style>
@@ -54,13 +54,11 @@ def summary_html(frame):
                     white-space:nowrap; border-bottom:1px solid #e6ebef}
     .mp-stats th {background:var(--st-secondary-background-color, #fff)}
     .mp-stats th:first-child {position:sticky; left:0; text-align:left}
-    .mp-stats summary {cursor:pointer; display:flex; align-items:center;
+    .mp-stats th div { display:flex; align-items:center;
                        justify-content:space-between; gap:.75rem}
-    .mp-stats summary span {border:1px solid currentColor; border-radius:50%;
+    .mp-stats th span {cursor:help;border:1px solid currentColor; border-radius:50%;
                        width:1.25rem; line-height:1.125rem; text-align:center; color:#007e87}
-    .mp-stats summary:hover span, .mp-stats details[open] span {background:#007e87; color:white}
-    .mp-stats details div {white-space:normal; width:min(15rem, 45vw);
-                           font-weight:400; margin-top:.35rem}
+    .mp-stats th span:hover {background:#007e87; color:white}
     </style>
     <div class="mp-stats" tabindex="0"><table aria-label="Summary statistics (training data only)">
     """ + f'<thead><tr><th scope="col">Statistic</th>{headers}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'

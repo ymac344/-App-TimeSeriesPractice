@@ -40,7 +40,7 @@ def log_frame():
 
 with st.sidebar:
     st.header('Launch a model')
-    upload=st.file_uploader('Model bundle from ModelPractice',type=['zip'])
+    upload=st.file_uploader('Model bundle from ModelPractice',type=['zip'],help='Choose a trusted exported ZIP containing the fitted pipeline and its manifest.')
     if st.button('Launch uploaded model',disabled=upload is None,type='primary'):
         try:activate(upload.getvalue());st.success('Model launched. New prediction log started.')
         except Exception as e:st.error(str(e))
@@ -65,13 +65,13 @@ with quote_tab:
             with cols[i%2]:
                 if c in meta['config']['numeric']:
                     default=float(ref['mean'] or 0)
-                    values[c]=st.number_input(label,value=default,format='%.3f',key='input_'+c)
-                    missing=st.checkbox('Value missing: '+label,key='missing_'+c)
+                    values[c]=st.number_input(label,value=default,format='%.3f',key='input_'+c,help='Enter the measurement in the original units used during training.')
+                    missing=st.checkbox('Value missing: '+label,key='missing_'+c,help='Send a missing value instead of the number entered above.')
                     if missing:values[c]=np.nan
                 else:
                     options=[x for x in ref['frequencies'] if x!='(missing)']
-                    value=st.selectbox(label,options+['(missing)','Other / new category'],key='input_'+c)
-                    other=st.text_input('Other value for '+label+' (if selected)',key='other_'+c)
+                    value=st.selectbox(label,options+['(missing)','Other / new category'],key='input_'+c,help='Choose a category observed during training or enter a different value below.')
+                    other=st.text_input('Other value for '+label+' (if selected)',key='other_'+c,help='Enter a new category only if you selected the other option above.')
                     values[c]=np.nan if value=='(missing)' else (other.strip() if value=='Other / new category' else value)
         submitted=st.form_submit_button('Predict & record',type='primary')
     if submitted:
@@ -86,7 +86,7 @@ with batch_tab:
     st.subheader('Predict from a CSV or Excel batch')
     frame=None
     st.download_button('Download input-column template',pd.DataFrame(columns=meta['features']).to_csv(index=False).encode(),'prediction_template.csv','text/csv')
-    file=st.file_uploader('Prediction batch',type=['csv','xlsx'])
+    file=st.file_uploader('Prediction batch',type=['csv','xlsx'],help='Upload rows containing the raw columns required by this model.')
     if file:
         try:frame=read_table(file.getvalue(),file.name)
         except Exception as e:st.error(str(e))
@@ -106,13 +106,13 @@ with monitor_tab:
         st.download_button('Download prediction log',log.to_csv(index=False).encode(),'deployment_predictions.csv','text/csv')
         dataframe(log,width='stretch',hide_index=True)
         with st.form('actual_form'):
-            prediction=st.selectbox('Prediction ID',[e['prediction_id'] for e in S.events])
-            actual=st.number_input('Observed '+meta['target'],value=0.,format='%.3f') if meta['task']=='Regression' else st.selectbox('Observed '+meta['target'],list(model.classes_))
+            prediction=st.selectbox('Prediction ID',[e['prediction_id'] for e in S.events],help='Choose which logged prediction to match with an observed outcome.')
+            actual=st.number_input('Observed '+meta['target'],value=0.,format='%.3f',help='Enter the measured result to compare it with the prediction.') if meta['task']=='Regression' else st.selectbox('Observed '+meta['target'],list(model.classes_),help='Choose the true class for this prediction.')
             if st.form_submit_button('Attach outcome'):
                 next(e for e in S.events if e['prediction_id']==prediction)['actual']=float(actual) if meta['task']=='Regression' else str(actual)
                 st.rerun()
         st.download_button('Download outcomes template',pd.DataFrame({'prediction_id':[e['prediction_id'] for e in S.events],'actual':['']*len(S.events)}).to_csv(index=False).encode(),'outcomes_template.csv','text/csv')
-        outcomes=st.file_uploader('Observed outcomes CSV (prediction_id, actual)',type=['csv'])
+        outcomes=st.file_uploader('Observed outcomes CSV (prediction_id, actual)',type=['csv'],help='Match predictions to their true outcomes with one prediction_id and actual value per row.')
         if st.button('Attach batch outcomes',disabled=outcomes is None):
             try:
                 observed=read_table(outcomes.getvalue(),outcomes.name)

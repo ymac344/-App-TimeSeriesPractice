@@ -22,6 +22,9 @@ def example_state(graph=False,finalized=True):
         cfg['graph']['nodes']=[{'id':'scale','label':'Scaled','operation':'Standard scaling','parents':['input'],'params':{'with_mean':True,'with_std':True}}]
         cfg['graph']['output']='scale'
     else:cfg.update(graph=None,scaling='Standard')
+    if graph == 'features':
+        cfg.update(graph=None,feature_rules={c:dict(missing='Median',steps=['Standard']) for c in ['x','z']},
+                   formulas=[dict(name='combined',formula=r'\sqrt{x^2+z^2}',missing='Zero',steps=['Robust'])])
     run=train_search(study,cfg,'Linear / logistic',{'C':[.5,1.]} if graph else {'alpha':[.1,1.]})
     run.update(id='R01',label='Trial',note='A documented experiment')
     state={'study':study,'config':cfg,'source_data':data,'runs':[run]}
@@ -29,7 +32,7 @@ def example_state(graph=False,finalized=True):
     return state
 
 
-@pytest.mark.parametrize('graph',[False,True])
+@pytest.mark.parametrize('graph',[False,True,'features'])
 def test_notebook_runs_in_clean_directory_without_project_imports(tmp_path,graph):
     # Install nbformat, nbclient, ipykernel to run notebook validation tests.
     pytest.importorskip('nbclient')

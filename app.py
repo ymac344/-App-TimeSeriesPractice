@@ -19,6 +19,7 @@ from ml_lab.engine import (MODEL_NAMES, read_table, split_study, default_config,
 from ml_lab.features import FeatureBuilder
 from ml_lab.artifacts import manifest, predict_batch, drift_report
 from ml_lab.graph_ui import graph_builder
+from ml_lab.feature_ui import feature_editor
 from ml_lab.training_ui import training_page
 from ml_lab.export_ui import export_page
 from ml_lab.monitoring import distribution_report, performance_comparison, show_monitoring
@@ -84,7 +85,7 @@ with st.sidebar:
     st.markdown('### ML WORKFLOW STUDIO')
     st.caption('Your data · Your prediction problem')
     workflow_labels={label:label+(' ✓' if key in S.completed_steps else '') for key,label in WORKFLOW}
-    stage=st.radio('Modeling workflow',STAGES if S.project else [STAGES[0]],format_func=workflow_labels.__getitem__,key='stage')
+    stage=st.radio('Modeling workflow',STAGES if S.project else [STAGES[0]],format_func=workflow_labels.__getitem__,key='stage',help='Choose a stage to work on. Check marks indicate completed stages.')
     if S.project:
         st.caption('Project: '+S.project['name'])
         if st.button('Save workflow now'):
@@ -106,7 +107,7 @@ def dataset_page():
     teach('Choose what you will predict and <b>when</b> the prediction is made. Reserve validation and test rows before exploring feature relationships.')
     sources=['Upload CSV or Excel']
     if S.get('selected_data') is not None or S.get('source_data') is not None:sources.insert(0,'Current project dataset')
-    source=st.radio('Data source',sources,horizontal=True,key='data_source')
+    source=st.radio('Data source',sources,horizontal=True,key='data_source',help='Upload a new file or reuse the dataset already selected for this project.')
     df=None;label=source
     if source=='Current project dataset':
         df=S.get('selected_data')
@@ -144,26 +145,26 @@ def split_page():
     label=source
     st.header('2 · Split & evaluation')
     st.caption('Choose how models will be evaluated and tuned. A separate final test is reserved in both approaches.')
-    evaluation=st.radio('Evaluation approach',['Validation set','Cross-validation'],horizontal=True,key='split_evaluation')
-    strategy=st.radio('Row split strategy',['Random','Sequential'],horizontal=True,key='split_strategy')
+    evaluation=st.radio('Evaluation approach',['Validation set','Cross-validation'],horizontal=True,key='split_evaluation',help='Validation uses one fixed split. Cross-validation rotates the scoring fold and averages the results.')
+    strategy=st.radio('Row split strategy',['Random','Sequential'],horizontal=True,key='split_strategy',help='Random shuffles rows. Sequential preserves their order, so sort by time first for chronological evaluation.')
     if strategy=='Sequential':st.info('Rows are used in their existing order: earliest rows for training, later rows for validation (if selected), and the last rows for the final test. Cross-validation uses expanding training windows. Sort your dataset into the intended order before uploading.')
     if S.study:st.info('Creating a new study clears active experiments. Prior workflows remain in the project repository. A previously viewed test set is not unseen again.')
     with st.form('study_form'):
         cols=list(df.columns)
-        target=st.selectbox('Target column',cols,index=len(cols)-1)
+        target=st.selectbox('Target column',cols,index=len(cols)-1,help='Choose the outcome you want the model to predict.')
         task=st.selectbox('Prediction task',['Regression','Classification'],index=0,help='Regression predicts a quantity. Classification predicts a category, including numeric class codes.')
-        group=st.selectbox('Group identifier (optional, random splits only)',[None]+cols,format_func=lambda c:'None' if c is None else c,disabled=strategy=='Sequential')
+        group=st.selectbox('Group identifier (optional, random splits only)',[None]+cols,format_func=lambda c:'None' if c is None else c,disabled=strategy=='Sequential',help='Keep all rows for each entity together so the same entity cannot appear on both sides of a split.')
         a,b,c=st.columns(3)
-        val=a.slider('Validation %',10,30,20,5) if evaluation=='Validation set' else 0
-        test=b.slider('Final test %',10,30,20,5)
-        seed=c.number_input('Random seed',0,999999,42)
+        val=a.slider('Validation %',10,30,20,5,help='Percentage of rows reserved for comparing models before the final test.') if evaluation=='Validation set' else 0
+        test=b.slider('Final test %',10,30,20,5,help='Percentage of rows set aside for one evaluation after model selection.')
+        seed=c.number_input('Random seed',0,999999,42,help='Reuse the same seed and data to reproduce random splits.')
         folds=5;repeats=1
         if evaluation=='Cross-validation':
             a,b=st.columns(2)
-            folds=a.selectbox('Cross-validation folds',[3,5,10],index=1)
-            repeats=b.selectbox('Cross-validation repeats',[1,2,3],disabled=strategy=='Sequential')
+            folds=a.selectbox('Cross-validation folds',[3,5,10],index=1,help='Number of partitions used to evaluate each candidate. More folds require more model fits.')
+            repeats=b.selectbox('Cross-validation repeats',[1,2,3],disabled=strategy=='Sequential',help='Repeat the fold assignments with different random splits to check stability.')
             st.caption('Classification random folds are stratified. Entity groups remain separate in grouped folds. Sequential folds always fit earlier rows and score later rows; repeats are not used for grouped or sequential folds.')
-        dedup=st.checkbox('Remove exact duplicate rows before splitting',value=False)
+        dedup=st.checkbox('Remove exact duplicate rows before splitting',value=False,help='Keep only the first occurrence of each identical row before splitting.')
         st.caption('Rows without target labels are excluded. Preprocessing is fitted only within each training partition. In cross-validation mode, all non-test rows form the development sample; there is no separate validation partition.')
         submit=st.form_submit_button('Create study',type='primary')
     if submit:
@@ -186,39 +187,39 @@ def embedding_panel(study):
     if len(available)<2:
         st.info('Select a dataset with at least two numeric predictors to create an embedding.')
         return
-    method=st.selectbox('Embedding method',['PCA','t-SNE','UMAP'],key='eda_embedding_method')
+    method=st.selectbox('Embedding method',['PCA','t-SNE','UMAP'],key='eda_embedding_method',help='PCA uses linear projections. t-SNE and UMAP emphasize nearby observations.')
     cap=min(2000,len(study['train']))
     max_rows=st.number_input('Maximum plotted training rows',min_value=4,max_value=cap,value=min(1000,cap),step=1,key='eda_embedding_rows',help='Larger training sets are randomly sampled without using labels. The seed controls sampling and the embedding. The 2,000-row cap keeps nonlinear methods responsive.')
     with st.form('eda_embedding_form_'+method):
-        features=st.multiselect('Embedding predictors',available,default=available,key='eda_embedding_features_'+method)
+        features=st.multiselect('Embedding predictors',available,default=available,key='eda_embedding_features_'+method,help='Choose the numeric columns used to position each point in the plot.')
         a,b=st.columns(2)
         standardize=a.checkbox('Standardize predictors',value=True,key='eda_embedding_scale_'+method,help='Center and scale each predictor after median imputation so differing units do not dominate distances.')
-        seed=b.number_input('Embedding random seed',0,999999,int(study['seed']),key='eda_embedding_seed_'+method)
+        seed=b.number_input('Embedding random seed',0,999999,int(study['seed']),key='eda_embedding_seed_'+method,help='Fix the starting randomness to reproduce a projection.')
         if method=='PCA':
             a,b=st.columns(2)
-            solver=a.selectbox('PCA solver',['full','randomized'],key='eda_pca_solver')
+            solver=a.selectbox('PCA solver',['full','randomized'],key='eda_pca_solver',help='Choose how principal components are computed. Auto lets the library choose based on the data size.')
             whiten=b.checkbox('Whiten components',value=False,key='eda_pca_whiten',help='Scale the principal components to unit variance. Axes still report variance explained before whitening.')
             params={'svd_solver':solver,'whiten':whiten}
             st.caption('PCA is a linear projection. The axes show the fraction of variance explained by each component.')
         elif method=='t-SNE':
             a,b,c=st.columns(3)
             perplexity=a.number_input('t-SNE perplexity',1.,float(max_rows-1),min(30.,float(max_rows-1)),format='%.3f',key='eda_tsne_perplexity',help='Effective neighborhood size; must be smaller than the plotted sample.')
-            rate=b.number_input('t-SNE learning rate (0 = auto)',0.,10000.,0.,format='%.3f',key='eda_tsne_rate')
-            iterations=c.number_input('t-SNE iterations',250,5000,1000,250,key='eda_tsne_iterations')
+            rate=b.number_input('t-SNE learning rate (0 = auto)',0.,10000.,0.,format='%.3f',key='eda_tsne_rate',help='Controls how far points move at each optimization step. Zero selects an automatic rate.')
+            iterations=c.number_input('t-SNE iterations',250,5000,1000,250,key='eda_tsne_iterations',help='Maximum optimization steps. Larger values can improve convergence but take longer.')
             a,b,c=st.columns(3)
-            exaggeration=a.number_input('t-SNE early exaggeration',1.,50.,12.,format='%.3f',key='eda_tsne_exaggeration')
-            initialization=b.selectbox('t-SNE initialization',['pca','random'],key='eda_tsne_init')
-            metric=c.selectbox('t-SNE distance metric',['euclidean','manhattan','cosine'],key='eda_tsne_metric')
+            exaggeration=a.number_input('t-SNE early exaggeration',1.,50.,12.,format='%.3f',key='eda_tsne_exaggeration',help='Controls how strongly groups of points separate early in optimization.')
+            initialization=b.selectbox('t-SNE initialization',['pca','random'],key='eda_tsne_init',help='Choose the starting arrangement of points before optimization.')
+            metric=c.selectbox('t-SNE distance metric',['euclidean','manhattan','cosine'],key='eda_tsne_metric',help='Choose how distances between observations are measured in the input space.')
             params={'perplexity':perplexity,'learning_rate':'auto' if rate==0 else rate,'max_iter':int(iterations),'early_exaggeration':exaggeration,'init':initialization,'metric':metric}
         else:
             a,b,c=st.columns(3)
             neighbors=a.number_input('UMAP neighbors',2,int(max_rows-1),min(15,int(max_rows-1)),key='eda_umap_neighbors',help='Small neighborhoods emphasize local structure; larger neighborhoods include broader structure.')
             distance=b.slider('UMAP minimum distance',0.,1.,.1,.05,format='%.3f',key='eda_umap_distance',help='Smaller values allow tighter groups of points.')
-            spread=c.number_input('UMAP spread',.1,10.,1.,.1,format='%.3f',key='eda_umap_spread')
+            spread=c.number_input('UMAP spread',.1,10.,1.,.1,format='%.3f',key='eda_umap_spread',help='Controls the overall scale of the embedded points relative to minimum distance.')
             a,b,c=st.columns(3)
-            metric=a.selectbox('UMAP distance metric',['euclidean','manhattan','cosine'],key='eda_umap_metric')
-            epochs=b.number_input('UMAP epochs (0 = auto)',0,2000,0,50,key='eda_umap_epochs')
-            rate=c.number_input('UMAP learning rate',.01,100.,1.,.1,format='%.3f',key='eda_umap_rate')
+            metric=a.selectbox('UMAP distance metric',['euclidean','manhattan','cosine'],key='eda_umap_metric',help='Choose how UMAP determines which observations are nearest to each other.')
+            epochs=b.number_input('UMAP epochs (0 = auto)',0,2000,0,50,key='eda_umap_epochs',help='Number of optimization passes. Zero lets UMAP choose.')
+            rate=c.number_input('UMAP learning rate',.01,100.,1.,.1,format='%.3f',key='eda_umap_rate',help='Controls the initial size of each update to point positions.')
             params={'n_neighbors':int(neighbors),'min_dist':distance,'spread':spread,'metric':metric,'n_epochs':int(epochs) or None,'learning_rate':rate}
         submit=st.form_submit_button('Compute embedding',type='primary')
     settings={'standardize':standardize,'seed':int(seed),'max_rows':int(max_rows),'parameters':params}
@@ -252,10 +253,10 @@ def missing_values_panel(study):
     rules=study.get('missing_rules',{'all':[],'columns':{}})
     with st.expander('Custom missing-value markers'):
         st.caption('Treat values such as -999, unknown, or ? as missing. Enter one marker per line. Text matching is case-sensitive and ignores surrounding whitespace; numeric columns also match equivalent numbers (for example -999 and -999.0). Global and column-specific rules are combined.')
-        scope=st.selectbox('Apply markers to',[None]+list(study['data'].columns),format_func=lambda c:'All columns' if c is None else c,key='missing_scope',disabled=locked)
+        scope=st.selectbox('Apply markers to',[None]+list(study['data'].columns),format_func=lambda c:'All columns' if c is None else c,key='missing_scope',disabled=locked,help='Apply these missing-value codes to one column or across the dataset.')
         current=rules.get('all',[]) if scope is None else rules.get('columns',{}).get(scope,[])
         with st.form('missing_markers_form'):
-            text=st.text_area('Missing-value markers (one per line)',value='\n'.join(current),key='missing_editor_'+repr(scope),placeholder='-999\nunknown\n?',disabled=locked)
+            text=st.text_area('Missing-value markers (one per line)',value='\n'.join(current),key='missing_editor_'+repr(scope),placeholder='-999\nunknown\n?',disabled=locked,help='Enter one value per line to treat as missing, such as -999. Clear the field to remove these rules.')
             st.caption('Applying changes clears experiments, loaded models, and cached EDA results. Existing partition membership is preserved. Rows whose target becomes missing are removed; group identifiers must remain complete. Clear this field and apply to remove the rules for this scope.')
             submit=st.form_submit_button('Apply missing-value markers',disabled=locked)
         if locked:st.info('Missing-value rules are frozen after final test evaluation. Create a new study to change them.')
@@ -321,7 +322,7 @@ def explore_page():
         st.caption('Row IDs refer to zero-based positions after target-label removal and optional deduplication. The manifest contains no target values.')
     with tabs[1]:
         st.subheader('Variable distributions')
-        feature=st.selectbox('Variable',df.columns,key='eda_distribution')
+        feature=st.selectbox('Variable',df.columns,key='eda_distribution',help='Choose a training column to inspect its distribution.')
         if pd.api.types.is_numeric_dtype(df[feature]):
             plot(px.histogram(df,x=feature,nbins=30,color_discrete_sequence=['#00868f']),width='stretch')
             plot(px.box(df,y=feature,color_discrete_sequence=['#00868f']),width='stretch')
@@ -343,8 +344,8 @@ def explore_page():
         st.subheader('Feature pairs colored by target')
         if len(predictors)>=2:
             a,b=st.columns(2)
-            x=a.selectbox('X feature',predictors,key='eda_pair_x')
-            y=b.selectbox('Y feature',[c for c in predictors if c!=x],key='eda_pair_y')
+            x=a.selectbox('X feature',predictors,key='eda_pair_x',help='Choose the predictor shown on the horizontal axis.')
+            y=b.selectbox('Y feature',[c for c in predictors if c!=x],key='eda_pair_y',help='Choose a second predictor for the vertical axis.')
             fig,dropped=pair_scatter(study,x,y)
             plot(fig,width='stretch',key='eda_pair_manual')
             st.caption(f"Training rows only. Color shows {target}. {dropped} rows omitted because either feature is missing or nonfinite.")
@@ -362,7 +363,7 @@ def explore_page():
                         else:
                             top=ranking.head(5)
                             dataframe(top,hide_index=True,width='stretch')
-                            selected=st.selectbox('Suggested pair',list(range(len(top))),format_func=lambda i:f"{top.iloc[i]['X']} × {top.iloc[i]['Y']} · score {top.iloc[i]['Separation score']:.3f}",key='eda_suggested_pair')
+                            selected=st.selectbox('Suggested pair',list(range(len(top))),format_func=lambda i:f"{top.iloc[i]['X']} × {top.iloc[i]['Y']} · score {top.iloc[i]['Separation score']:.3f}",key='eda_suggested_pair',help='View a pair ranked by how far apart the classes are relative to their spread.')
                             row=top.iloc[selected]
                             fig,dropped=pair_scatter(study,row['X'],row['Y'])
                             plot(fig,width='stretch',key='eda_pair_suggested')
@@ -375,7 +376,7 @@ def explore_page():
                 plot(px.imshow(df[nums].corr(),zmin=-1,zmax=1,color_continuous_scale='RdBu_r'),width='stretch')
         categories=[c for c in df if df[c].nunique()<=25 and c!=target]
         if categories:
-            c=st.selectbox('Compare target by category',categories,key='eda_category')
+            c=st.selectbox('Compare target by category',categories,key='eda_category',help='Choose a grouping column to compare the outcome across categories.')
             if study['task']=='Regression':plot(px.box(df,x=c,y=target,color_discrete_sequence=['#00868f']),width='stretch')
             else:dataframe(pd.crosstab(df[c],df[target],normalize='index'),width='stretch')
         st.caption('Association is not causation. A powerful predictor measured after the outcome is leakage, not a useful prediction-time signal.')
@@ -404,36 +405,39 @@ def pipeline_page():
     st.header('4 · Construct the pipeline')
     teach('Keep the raw inputs and transformations together so the same steps run during validation and prediction. Apply changes before training a new experiment; earlier runs retain their own configurations.')
     if locked:st.info('The final test has been revealed. This study is frozen; use its model for predictions or create a new study for further exploration.')
-    mode=st.radio('Pipeline builder',['Quick settings','Graph builder'],horizontal=True,key='cfg_builder_mode')
+    mode=st.radio('Pipeline builder',['By feature','Quick settings','Graph builder'],horizontal=True,key='cfg_builder_mode',help='Configure individual features, apply shared settings, or build a graph of connected operations.')
+    if mode=='By feature':
+        feature_editor(study,save_project,go_stage)
+        return
     st.caption('New pipelines leave predictor values unchanged. Add imputation or encoding explicitly if your estimator requires complete numeric inputs.')
     if mode=='Graph builder':
         graph_builder(study,save_project,validate_config)
         if st.button('Continue to model training',type='primary'):go_stage(3)
         return
-    if cfg.get('graph') is not None:st.info('The generated graph remains active until you click Apply pipeline below.')
+    if cfg.get('graph') is not None or 'feature_rules' in cfg:st.info('The current pipeline stays active until you apply Quick settings.')
     options=[c for c in study['data'] if c not in [study['target'],study['group']]]
     a,b=st.columns(2)
-    numeric=a.multiselect('Numeric predictors',options,default=cfg['numeric'],key='cfg_numeric',disabled=locked)
-    categorical=b.multiselect('Categorical predictors',options,default=cfg['categorical'],key='cfg_categorical',disabled=locked)
+    numeric=a.multiselect('Numeric predictors',options,default=cfg['numeric'],key='cfg_numeric',disabled=locked,help='Choose measurements to process as numbers. Exclude identifiers and information unavailable at prediction time.')
+    categorical=b.multiselect('Categorical predictors',options,default=cfg['categorical'],key='cfg_categorical',disabled=locked,help='Choose columns whose values identify groups or labels.')
     st.caption('Choose only inputs available when making a prediction. Exclude identifiers, other outcomes, and columns that reveal the target. Column types are initial suggestions; adjust them for your data.')
     with st.form('pipeline_form'):
         a,b,c=st.columns(3)
-        imputation=a.selectbox('Numeric missing values',['None','median','mean','constant'],index=['None','median','mean','constant'].index(cfg['imputation']),disabled=locked)
-        catimp=b.selectbox('Categorical missing values',['None','most_frequent','constant'],index=['None','most_frequent','constant'].index(cfg['categorical_imputation']),disabled=locked)
-        scaling=c.selectbox('Scaling',['None','Standard','Min–max'],index=['None','Standard','Min–max'].index(cfg['scaling']),disabled=locked)
-        encoding=st.selectbox('Categorical encoding',['None','One-hot'],index=['None','One-hot'].index(cfg.get('encoding','One-hot')),disabled=locked)
-        convert=st.checkbox('Convert predictor types and normalize invalid values',value=cfg.get('convert_types',True),disabled=locked)
+        imputation=a.selectbox('Numeric missing values',['None','median','mean','constant'],index=['None','median','mean','constant'].index(cfg['imputation']),disabled=locked,help='Fill missing numbers with a training statistic or zero. None keeps gaps.')
+        catimp=b.selectbox('Categorical missing values',['None','most_frequent','constant'],index=['None','most_frequent','constant'].index(cfg['categorical_imputation']),disabled=locked,help='Replace gaps with the most frequent category or a separate missing label.')
+        scaling=c.selectbox('Scaling',['None','Standard','Min–max'],index=['None','Standard','Min–max'].index(cfg['scaling']),disabled=locked,help='Standard centers at zero with unit variance. Min–max maps the fitted range to zero through one.')
+        encoding=st.selectbox('Categorical encoding',['None','One-hot'],index=['None','One-hot'].index(cfg.get('encoding','One-hot')),disabled=locked,help='One-hot creates a binary column for each category. Most models require numeric input.')
+        convert=st.checkbox('Convert predictor types and normalize invalid values',value=cfg.get('convert_types',True),disabled=locked,help='Convert numeric text into numbers and treat invalid or infinite values as missing.')
         st.caption('None leaves that step unchanged. Constant means numeric zero / categorical “(missing)”. Standard scaling centers and scales; min–max maps the training range to [0,1].')
         a,b=st.columns(2)
-        logs=a.multiselect('Signed log transforms',numeric,default=[c for c in cfg['logs'] if c in numeric],disabled=locked)
-        squares=b.multiselect('Squared features',numeric,default=[c for c in cfg['squares'] if c in numeric],disabled=locked)
+        logs=a.multiselect('Signed log transforms',numeric,default=[c for c in cfg['logs'] if c in numeric],disabled=locked,help='Add a compressed copy of each selected number while preserving its sign.')
+        squares=b.multiselect('Squared features',numeric,default=[c for c in cfg['squares'] if c in numeric],disabled=locked,help='Add the square of each selected number to capture curved relationships.')
         pairs=[(a,b) for i,a in enumerate(numeric) for b in numeric[i+1:]]
-        products=st.multiselect('Pairwise products (max 6)',pairs,default=[tuple(x) for x in cfg['interactions'] if tuple(x) in pairs],format_func=lambda x:f'{x[0]} × {x[1]}',max_selections=6,disabled=locked)
+        products=st.multiselect('Pairwise products (max 6)',pairs,default=[tuple(x) for x in cfg['interactions'] if tuple(x) in pairs],format_func=lambda x:f'{x[0]} × {x[1]}',max_selections=6,disabled=locked,help='Add the product of two columns to capture an interaction.')
         ratios=[(a,b) for a in numeric for b in numeric if a!=b]
-        ratio=st.multiselect('Ratios (max 4)',ratios,default=[tuple(x) for x in cfg['ratios'] if tuple(x) in ratios],format_func=lambda x:f'{x[0]} ÷ {x[1]}',max_selections=4,disabled=locked)
+        ratio=st.multiselect('Ratios (max 4)',ratios,default=[tuple(x) for x in cfg['ratios'] if tuple(x) in ratios],format_func=lambda x:f'{x[0]} ÷ {x[1]}',max_selections=4,disabled=locked,help='Divide the first column by the second. A zero denominator produces a missing value.')
         st.caption('Signed log = sign(x) × log(1 + |x|). Original features are retained. Division by zero becomes missing and is imputed inside the pipeline.')
-        clip=st.select_slider('Clip numeric tails using training quantiles',options=[0.,.01,.025,.05],value=cfg['clip'],format_func=lambda x:'Off' if not x else f'{100*x:g}% in each tail',disabled=locked)
-        indicator=st.checkbox('Add numeric missingness indicators',value=cfg['indicator'],disabled=locked)
+        clip=st.select_slider('Clip numeric tails using training quantiles',options=[0.,.01,.025,.05],value=cfg['clip'],format_func=lambda x:'Off' if not x else f'{100*x:g}% in each tail',disabled=locked,help='Limit extremes using lower and upper percentiles learned from training rows.')
+        indicator=st.checkbox('Add numeric missingness indicators',value=cfg['indicator'],disabled=locked,help='Add binary columns identifying inputs that were missing before imputation.')
         submit=st.form_submit_button('Apply pipeline',type='primary',disabled=locked)
     if submit:
         proposed=dict(encoding=encoding,convert_types=convert,missing_rules=study.get('missing_rules',{}),numeric=numeric,categorical=categorical,logs=logs,squares=squares,interactions=products,ratios=ratio,clip=clip,imputation=imputation,scaling=scaling,indicator=indicator,categorical_imputation=catimp)
@@ -486,9 +490,9 @@ def final_page():
     teach('Choose using the configured validation or cross-validation evidence. The selected pipeline will be refitted on all development rows, then evaluated on the untouched test rows. This closes model selection for the study.')
     if not S.runs:st.info('Train at least one candidate first.');return
     if S.final is None:
-        choice=st.selectbox('Selected experiment',[r['id'] for r in S.runs],format_func={r['id']:f"{r['id']} · {r['name']} · {r['label']}" for r in S.runs}.__getitem__,key='test_choice')
-        reasoning=st.text_area('Why this model? Record your reasoning before seeing test results.',key='test_reason')
-        confirm=st.checkbox('I have finished model selection and understand this study will be frozen.',key='test_confirm')
+        choice=st.selectbox('Selected experiment',[r['id'] for r in S.runs],format_func={r['id']:f"{r['id']} · {r['name']} · {r['label']}" for r in S.runs}.__getitem__,key='test_choice',help='Choose the experiment to refit on all development rows for the final test.')
+        reasoning=st.text_area('Why this model? Record your reasoning before seeing test results.',key='test_reason',help='Record the evidence and tradeoffs behind your selection before seeing the held-out scores.')
+        confirm=st.checkbox('I have finished model selection and understand this study will be frozen.',key='test_confirm',help='Confirm that the final evaluation will freeze this study and end model selection.')
         if st.button('Lock model & evaluate final test',type='primary',disabled=not confirm or not reasoning.strip()):
             try:
                 with st.spinner('Refitting selected pipeline and evaluating the final test…'):
@@ -525,7 +529,7 @@ def prediction_page():
     st.caption(f"Active model: {meta['model']} · Target: {meta['target']} · Fitted on {meta['fit_partition']}")
     with st.expander('Required input schema'):dataframe(pd.DataFrame({'Column':meta['features'],'Type':['numeric' if c in meta['config']['numeric'] else 'categorical' for c in meta['features']]}),hide_index=True)
     frame=None
-    file=st.file_uploader('Prediction file',type=['csv','xlsx'],key='pred_upload')
+    file=st.file_uploader('Prediction file',type=['csv','xlsx'],key='pred_upload',help='Upload raw predictors with the same column names as training. Include the target to measure performance.')
     st.caption('Upload a CSV or Excel file with the required input columns, run predictions, and download the results as CSV. Include the target column optionally to compare observed outcomes with predictions.')
     if file:
         try:frame=read_table(file.getvalue(),file.name)

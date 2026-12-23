@@ -225,7 +225,7 @@ def test_graph_authoring_generate_and_repository_resume():
     at=uploaded_app(frame)
     next(s for s in at.selectbox if s.label=='Prediction task').set_value('Classification')
     click(at,'Create study');stage(at,2)
-    assert next(r for r in at.radio if r.label=='Pipeline builder').value=='Quick settings'
+    assert next(r for r in at.radio if r.label=='Pipeline builder').value=='By feature'
     next(r for r in at.radio if r.label=='Pipeline builder').set_value('Graph builder').run()
     click(at,'Generate scikit-learn pipeline')
     assert at.session_state['graph_preview']['columns']==4
@@ -373,3 +373,33 @@ def test_fully_connected_network_controls_reach_training():
     assert next(n for n in at.number_input if n.label=='Number of hidden layers').value==2
     assert next(n for n in at.number_input if n.label=='Units in hidden layer 2').value==4
     healthy(at)
+
+
+def test_feature_editor_training_and_restore():
+    from ml_lab.sample import sample_data
+    at=uploaded_app(sample_data())
+    click(at,'Create study')
+    click(at,'Continue to pipeline')
+    at.number_input(key='cfg_formula_count').set_value(1).run()
+    at.text_input(key='cfg_formula_0_name').set_value('extra')
+    at.text_input(key='cfg_formula_0_text').set_value(r'\sqrt{[feature_1]^2}')
+    at.multiselect(key='cfg_feature_0Numeric_steps').set_value(['Signed log','Standard'])
+    at.selectbox(key='cfg_feature_0Numeric_fill').set_value('Median')
+    click(at,'Apply pipeline')
+    assert 'extra' in at.session_state['cfg_feature_preview']
+    click(at,'Continue to model training')
+    select_models(at,['Baseline'])
+    click(at,'Train selected models')
+    stage(at,2)
+    assert at.text_input(key='cfg_formula_0_name').value=='extra'
+    assert at.multiselect(key='cfg_feature_0Numeric_steps').value==['Signed log','Standard']
+    resumed=AppTest.from_file(str(APP),default_timeout=120).run()
+    click(resumed,'Open selected project')
+    stage(resumed,2)
+    assert resumed.text_input(key='cfg_formula_0_text').value==r'\sqrt{[feature_1]^2}'
+    model=resumed.session_state['runs'][0]['pipeline']
+    assert 'extra' in model.named_steps['features'].transform(sample_data().head())
+    resumed.text_input(key='cfg_formula_0_text').set_value('[target] + 1')
+    next(b for b in resumed.button if b.label=='Apply pipeline').click().run()
+    assert any('Unknown input' in e.value for e in resumed.error)
+    assert resumed.session_state['config']['formulas'][0]['formula']==r'\sqrt{[feature_1]^2}'

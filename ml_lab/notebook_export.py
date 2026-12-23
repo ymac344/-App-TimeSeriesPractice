@@ -121,7 +121,7 @@ else:
     print('No split has been created yet. The uploaded data is available in work.')
 ''',True)
     md('## 3. Standalone preprocessing and evaluation helpers\n\nThese definitions implement the same missing-value handling, feature graph, model families, scoring, and search protocol as the app. They import only external packages, never local project modules. Learned transformations are fitted inside training folds. Expand a cell to inspect or edit its implementation.')
-    sources=[('missing',{'normalize_rules','replace_markers'},True),('features',None,True),('graph',None,True),
+    sources=[('missing',{'normalize_rules','replace_markers'},True),('features',None,True),('feature_steps',None,True),('graph',None,True),
              ('engine',{'make_pipeline','validate_config','metrics','cv_splits','score_table'},True),('search',None,True),('eda',None,True),
              ('artifacts',{'profile','drift_report','predict_batch'},False),('monitoring',{'distribution_report','performance_comparison'},True)]
     for module,names,imports in sources:

@@ -21,6 +21,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler, MinMaxScaler
 from sklearn.tree import DecisionTreeRegressor, DecisionTreeClassifier
 from ml_lab.features import FeatureBuilder
+from ml_lab.feature_steps import FeatureSteps
 from ml_lab.graph import default_graph, validate_graph, GraphTransformer
 
 MODEL_NAMES = ['Baseline', 'Linear / logistic', 'Decision tree', 'Random forest', 'Gradient boosting', 'Nearest neighbors', 'Support vector machine', 'Neural network (MLP)']
@@ -134,6 +135,16 @@ def validate_config(study, cfg):
         raise ValueError('The target and group identifier must not be predictors.')
     if set(features)-set(study['data'].columns):
         raise ValueError('Selected predictors are not in this dataset.')
+    if 'feature_rules' in cfg:
+        if set(cfg['feature_rules']) != set(features):
+            raise ValueError('Each selected feature needs a processing rule.')
+        seen = set(study['data'].columns)
+        for item in cfg['formulas']:
+            name = item['name']
+            if not name or name in seen:
+                raise ValueError('Give each formula a new, unique feature name.')
+            seen.add(name)
+        return
     if cfg.get('graph') is not None:
         validate_graph(cfg['graph'])
         columns=cfg['graph'].get('input_columns',[])
@@ -150,7 +161,10 @@ def validate_config(study, cfg):
         raise ValueError('An engineered column conflicts with another column name. Rename the raw column or remove the duplicate feature.')
 
 def make_pipeline(cfg, task, name, params, seed):
-    if cfg.get('graph') is not None:
+    if 'feature_rules' in cfg:
+        builder=FeatureSteps(cfg['numeric'],cfg['categorical'],cfg['feature_rules'],cfg['formulas'],cfg.get('missing_rules'))
+        prepare='passthrough'
+    elif cfg.get('graph') is not None:
         builder=GraphTransformer(cfg['graph'],cfg.get('missing_rules'),seed)
         prepare='passthrough'
     else:

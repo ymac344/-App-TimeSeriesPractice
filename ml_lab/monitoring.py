@@ -57,7 +57,7 @@ def show_monitoring(result):
     if not distributions.empty:
         distances=distributions.assign(distance=lambda df:abs(df['Reference proportion']-df['Batch proportion'])/2).groupby('Feature',sort=False)['distance'].sum().reset_index()
         plot(px.bar(distances,x='Feature',y='distance',title='Distribution distance (total variation, 0–1)'),width='stretch')
-        feature=st.selectbox('Inspect drift for feature',list(distributions['Feature'].unique()),key='pred_drift_feature')
+        feature=st.selectbox('Inspect drift for feature',list(distributions['Feature'].unique()),key='pred_drift_feature',help='Compare this input’s distribution in the reference data and the prediction batch.')
         subset=distributions[distributions['Feature']==feature].copy()
         if len(subset)>25:
             subset['weight']=subset['Reference proportion']+subset['Batch proportion']
@@ -71,7 +71,7 @@ def show_monitoring(result):
         st.subheader('Batch performance vs saved evaluation')
         st.caption(f"Batch metrics use {result.get('labeled_n','available')} rows with observed outcomes. Training and validation describe the selected candidate before final refitting; test and batch describe the final model. Cross-validation reports the selection objective only. Differences are descriptive and may reflect sampling or population changes.")
         dataframe(comparison,hide_index=True,width='stretch')
-        metric=st.selectbox('Performance metric',list(comparison['Metric'].unique()),key='pred_compare_metric')
+        metric=st.selectbox('Performance metric',list(comparison['Metric'].unique()),key='pred_compare_metric',help='Select a score to compare model performance across datasets.')
         selected=comparison[comparison['Metric']==metric]
         chart=pd.DataFrame([{'Dataset':row['Reference set'],'Score':row['Reference']} for _,row in selected.iterrows()]+[{'Dataset':'New labeled batch','Score':selected.iloc[0]['Batch']}])
         plot(px.bar(chart,x='Dataset',y='Score',title=metric+' · '+selected.iloc[0]['Preferred'].lower()+' is better'),width='stretch')

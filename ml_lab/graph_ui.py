@@ -39,7 +39,7 @@ def parameter_editor(operation,current,columns,key):
     defaults={**OPERATIONS[operation],**current};params={}
     if operation=='Select columns':
         options=list(dict.fromkeys(columns+defaults['columns']))
-        selected=st.multiselect('Columns to keep',options,default=defaults['columns'],key=key+'_columns')
+        selected=st.multiselect('Columns to keep',options,default=defaults['columns'],key=key+'_columns',help='Choose the output columns this branch should pass to the next operation.')
         return {'columns':selected}
     for name,default in defaults.items():
         label=name.replace('_',' ').capitalize();widget=key+'_'+name
@@ -47,18 +47,18 @@ def parameter_editor(operation,current,columns,key):
         if operation=='Binning' and name=='strategy':choices=['quantile','uniform','kmeans']
         if operation=='Ordinal encoding' and name=='handle_unknown':choices=['use_encoded_value','error']
         if name=='fill_value':
-            value=st.text_input('Constant fill value (number or text)',str(default),key=widget)
+            value=st.text_input('Constant fill value (number or text)',str(default),key=widget,help='Value used to fill empty cells when the constant strategy is selected.')
             try:params[name]=float(value)
             except ValueError:params[name]=value
         elif name in ('left','right') and columns:
             options=list(dict.fromkeys(['']+columns+[default]))
-            params[name]=st.selectbox(label,options,index=options.index(default),key=widget)
+            params[name]=st.selectbox(label,options,index=options.index(default),key=widget,help=PARAMETER_HELP[name])
         elif choices:
-            params[name]=st.selectbox(label,choices,index=choices.index(default) if default in choices else 0,key=widget)
-        elif isinstance(default,bool):params[name]=st.checkbox(label,value=default,key=widget)
-        elif isinstance(default,int):params[name]=int(st.number_input(label,value=default,step=1,key=widget))
-        elif isinstance(default,float):params[name]=float(st.number_input(label,value=default,format='%.3f',key=widget))
-        else:params[name]=st.text_input(label,value=str(default),key=widget)
+            params[name]=st.selectbox(label,choices,index=choices.index(default) if default in choices else 0,key=widget,help=PARAMETER_HELP[name])
+        elif isinstance(default,bool):params[name]=st.checkbox(label,value=default,key=widget,help=PARAMETER_HELP[name])
+        elif isinstance(default,int):params[name]=int(st.number_input(label,value=default,step=1,key=widget,help=PARAMETER_HELP[name]))
+        elif isinstance(default,float):params[name]=float(st.number_input(label,value=default,format='%.3f',key=widget,help=PARAMETER_HELP[name]))
+        else:params[name]=st.text_input(label,value=str(default),key=widget,help=PARAMETER_HELP[name])
     return params
 
 
@@ -67,13 +67,13 @@ def graph_builder(study,save_project,validate_config):
     source=[c for c in study['data'] if c not in (study['target'],study['group'])]
     if 'graph_draft' not in S:S.graph_draft=copy.deepcopy(S.config.get('graph') or default_graph(source))
     graph=S.graph_draft
-    if S.config.get('graph') is None:st.info('Quick settings are currently applied. Generate this graph to use it for future model training.')
+    if S.config.get('graph') is None:st.info('A different pipeline is currently applied. Generate this graph to use it for future model training.')
     st.caption('Start with all predictor columns unchanged. Select a node below the graph, then choose an action. Duplicate creates independent branches; new nodes receive automatic names that you can rename. Filter a branch before transforming it. Merge concatenates columns in parent order, preserving rows and prefixing names with branch IDs. Orange marks the selected output.')
     plot(graph_figure(graph),width='stretch',key='graph_canvas')
     nodes={n['id']:n for n in graph['nodes']}
     choices=['input']+list(nodes)
     display=lambda key:'Original features' if key=='input' else nodes[key].get('label',key)+' · '+key
-    selected=st.selectbox('Select a node',choices,index=None,placeholder='Choose a node to work on',format_func=display,key='graph_selected_node',disabled=locked)
+    selected=st.selectbox('Select a node',choices,index=None,placeholder='Choose a node to work on',format_func=display,key='graph_selected_node',disabled=locked,help='Choose the input or intermediate result you want to work with.')
     def commit(draft,message):
         validate_graph(draft)
         S.graph_draft=draft;S.graph_schemas={'input':source}
@@ -90,10 +90,10 @@ def graph_builder(study,save_project,validate_config):
     if selected is not None:
         actions=['Duplicate','Filter columns','Transform','Merge branches','Select as final node']
         if selected!='input':actions+=['Rename','Delete']
-        action=st.selectbox('Node action',actions,index=None,placeholder='Choose an action',key='graph_action_'+selected,disabled=locked)
+        action=st.selectbox('Node action',actions,index=None,placeholder='Choose an action',key='graph_action_'+selected,disabled=locked,help='Choose how to modify the selected step or its downstream branches.')
         draft=copy.deepcopy(graph)
         if action=='Duplicate':
-            count=st.number_input('Number of copies',min_value=1,max_value=40,value=2,step=1,key='graph_copies_'+selected)
+            count=st.number_input('Number of copies',min_value=1,max_value=40,value=2,step=1,key='graph_copies_'+selected,help='Create this many parallel branches from the selected output.')
             if st.button('Create copies',disabled=locked):
                 try:
                     for _ in range(count):add_node(draft,'Copy branch',[selected],{},('Original features' if selected=='input' else nodes[selected]['label'])+' copy',numbered=True)
@@ -109,7 +109,7 @@ def graph_builder(study,save_project,validate_config):
                     columns=S.graph_schemas[selected]
                 except Exception as error:st.error('Could not inspect this node: '+str(error))
             if columns is not None:
-                operation='Select columns' if action=='Filter columns' else st.selectbox('Transformation',[op for op in OPERATIONS if op not in ('Copy branch','Select columns','Merge branches','No transformation')],key='graph_transform_'+selected,disabled=locked)
+                operation='Select columns' if action=='Filter columns' else st.selectbox('Transformation',[op for op in OPERATIONS if op not in ('Copy branch','Select columns','Merge branches','No transformation')],key='graph_transform_'+selected,disabled=locked,help='Select an operation to apply to the chosen branch.')
                 with st.form('graph_action_form_'+selected+'_'+operation):
                     params=parameter_editor(operation,{},columns,'graph_param_'+selected+'_'+operation)
                     submit=st.form_submit_button('Add filtered node' if action=='Filter columns' else 'Add transformation',disabled=locked,type='primary')
@@ -120,7 +120,7 @@ def graph_builder(study,save_project,validate_config):
                         commit(draft,'Graph node added: '+label+' after '+display(selected))
                     except (ValueError,TypeError) as error:st.error(str(error))
         elif action=='Merge branches':
-            others=st.multiselect('Other nodes to join',[key for key in choices if key!=selected],format_func=display,key='graph_merge_'+selected,disabled=locked)
+            others=st.multiselect('Other nodes to join',[key for key in choices if key!=selected],format_func=display,key='graph_merge_'+selected,disabled=locked,help='Combine these outputs side by side with the selected branch, keeping rows aligned.')
             st.caption('Columns are joined in order: selected node first, then the chosen nodes. Rows stay aligned.')
             if st.button('Merge selected branches',disabled=locked or not others):
                 try:
@@ -128,7 +128,7 @@ def graph_builder(study,save_project,validate_config):
                     commit(draft,'Graph branches merged')
                 except ValueError as error:st.error(str(error))
         elif action=='Rename':
-            label=st.text_input('Node name',nodes[selected]['label'],key='graph_rename_'+selected,disabled=locked)
+            label=st.text_input('Node name',nodes[selected]['label'],key='graph_rename_'+selected,disabled=locked,help='Give this step a short descriptive name for the diagram.')
             if st.button('Rename node',disabled=locked or not label.strip()):
                 next(n for n in draft['nodes'] if n['id']==selected)['label']=label.strip()
                 commit(draft,'Graph node renamed: '+nodes[selected]['label']+' to '+label.strip())
@@ -154,6 +154,8 @@ def graph_builder(study,save_project,validate_config):
             numeric=[c for c in source if pd.api.types.is_numeric_dtype(study['data'][c])]
             config={**S.config,'numeric':numeric,'categorical':[c for c in source if c not in numeric],
                     'graph':draft,'missing_rules':study.get('missing_rules',{})}
+            config.pop('feature_rules', None)
+            config.pop('formulas', None)
             validate_config(study,config)
             pipeline=compile_graph(draft,study.get('missing_rules'),study['seed'])
             fitted=clone(pipeline)
@@ -177,7 +179,7 @@ def graph_builder(study,save_project,validate_config):
             st.json(preview['graph'])
     with st.expander('Reuse a graph definition'):
         st.download_button('Download graph JSON',json.dumps({**graph,'output':output},indent=2),'pipeline_graph.json','application/json')
-        upload=st.file_uploader('Graph JSON',type=['json'],key='graph_import',disabled=locked)
+        upload=st.file_uploader('Graph JSON',type=['json'],key='graph_import',disabled=locked,help='Upload a previously exported graph definition to reuse its steps.')
         if st.button('Load graph definition',disabled=locked or upload is None):
             try:
                 if len(upload.getvalue())>100000:raise ValueError('Graph definition must be smaller than 100 KB.')
@@ -188,3 +190,46 @@ def graph_builder(study,save_project,validate_config):
                     if key.startswith('graph_') and key not in ('graph_draft','graph_schemas'):del S[key]
                 invalidate_from(S,'pipeline');save_project('Graph definition imported');st.rerun()
             except (ValueError,KeyError,TypeError) as error:st.error(str(error))
+
+PARAMETER_HELP = {
+    'add_indicator':'Add flags for columns with missing training values.',
+    'clip':'Keep future values inside the chosen scaling range.',
+    'degree':'Highest polynomial degree or degree of each spline segment.',
+    'drop':'Omit one category when encoding to avoid redundant columns.',
+    'encode':'Represent bins with ordered numbers or separate binary columns.',
+    'extrapolation':'Choose how to extend a spline outside the fitted range.',
+    'function':'Choose the mathematical operation to apply to each number.',
+    'gamma':'Controls how quickly similarity decreases with distance.',
+    'handle_unknown':'Choose what happens when prediction data contains a new category.',
+    'include_bias':'Include a constant column of ones.',
+    'interaction_only':'Use products of distinct features without repeated powers.',
+    'keep_original':'Retain the input columns alongside the new values.',
+    'kernel':'Choose how similarity between observations is calculated.',
+    'knots':'Space spline breakpoints evenly or by training percentiles.',
+    'left':'First operand, or numerator for division.',
+    'right':'Second operand, or denominator for division.',
+    'lower_quantile':'Lower percentile used to limit extremes or measure spread.',
+    'upper_quantile':'Upper percentile used to limit extremes or measure spread.',
+    'max_categories':'Maximum encoded categories per feature, grouping rare values.',
+    'maximum':'Upper endpoint of the scaled training range.',
+    'minimum':'Lower endpoint of the scaled training range.',
+    'method':'Choose the power transformation. Box-Cox requires positive inputs.',
+    'n_bins':'Number of intervals to divide each numeric column into.',
+    'n_components':'Number of new dimensions to generate.',
+    'n_knots':'Number of breakpoints that define the spline.',
+    'n_neighbors':'Number of nearby observations used to estimate missing values.',
+    'n_quantiles':'Number of points used to estimate the training distribution.',
+    'name':'Choose a unique name for the resulting feature.',
+    'norm':'Choose the measure of row length used for normalization.',
+    'output_distribution':'Map ranks to a uniform or normal distribution.',
+    'standardize':'Center and scale the result after applying the power transformation.',
+    'strategy':'Choose how to estimate replacement values or determine bin boundaries.',
+    'threshold':'Cutoff used to divide values or remove low-variance features.',
+    'unknown_value':'Code assigned to a previously unseen category.',
+    'weights':'Give each neighbor equal influence or favor closer observations.',
+    'whiten':'Rescale principal components to have unit variance.',
+    'with_centering':'Subtract the training median.',
+    'with_mean':'Subtract the training average.',
+    'with_scaling':'Divide by the spread between the chosen training percentiles.',
+    'with_std':'Divide by the training standard deviation.',
+}

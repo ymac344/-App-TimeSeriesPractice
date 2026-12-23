@@ -13,13 +13,13 @@ from ml_lab.progress import complete
 
 def network_controls(locked):
     st.markdown('**Fully connected network**')
-    count=int(st.number_input('Number of hidden layers',min_value=1,max_value=8,value=1,step=1,key='run_nn_layers',disabled=locked))
+    count=int(st.number_input('Number of hidden layers',min_value=1,max_value=8,value=1,step=1,key='run_nn_layers',disabled=locked,help='How many successive layers process the inputs before the output layer.'))
     units=[]
     for i in range(count):
-        units.append(int(st.number_input(f'Units in hidden layer {i+1}',min_value=1,max_value=512,value=100 if i==0 else 50,step=1,key=f'run_nn_units_{i}',disabled=locked)))
+        units.append(int(st.number_input(f'Units in hidden layer {i+1}',min_value=1,max_value=512,value=100 if i==0 else 50,step=1,key=f'run_nn_units_{i}',disabled=locked,help='Number of neurons in this layer. More units increase capacity and training cost.')))
     activation=st.selectbox('Hidden-layer activation',['relu','tanh','logistic','identity'],key='run_nn_activation',disabled=locked,
-                            format_func={'relu':'ReLU','tanh':'Tanh','logistic':'Sigmoid','identity':'Linear (identity)'}.get)
-    rate=float(st.number_input('Initial learning rate',min_value=0.00000001,max_value=1.0,value=0.001,step=0.0001,format='%.8f',key='run_nn_rate',disabled=locked))
+                            format_func={'relu':'ReLU','tanh':'Tanh','logistic':'Sigmoid','identity':'Linear (identity)'}.get,help='Choose the function each hidden neuron applies to its weighted inputs.')
+    rate=float(st.number_input('Initial learning rate',min_value=0.00000001,max_value=1.0,value=0.001,step=0.0001,format='%.8f',key='run_nn_rate',disabled=locked,help='Starting step size for updating network weights. Smaller values learn more gradually.'))
     st.caption('Input features → '+' → '.join(str(n) for n in units)+' → prediction output. Each hidden layer is fully connected and uses the selected activation. Training uses the Adam optimizer; the output layer follows the prediction task.')
     st.caption('These controls set the network used for training. Select architecture, activation, or learning rate below only if you want the search to override them with candidate values.')
     return {'hidden_layer_sizes':tuple(units),'activation':activation,'learning_rate_init':rate}
@@ -33,7 +33,7 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
     st.header('Train, tune & compare models')
     st.info(f"Evaluation: {mode} · {study.get('split_strategy','Random')} split · Final test remains sealed until you commit a model.")
     metric='MAE (lower is better)' if study['task']=='Regression' else 'Balanced accuracy (higher is better)'
-    st.caption('Search objective: '+metric+'. Only the parameter values you select are searched; other parameters keep the displayed fixed defaults. All learned graph transformations are refitted inside each evaluation split.')
+    st.caption('Search objective: '+metric+'. Only the parameter values you select are searched; other parameters keep the displayed fixed defaults. All learned preprocessing steps are refitted inside each evaluation split.')
     if mode=='Cross-validation':
         scheme='expanding-window' if study.get('split_strategy')=='Sequential' else 'group-aware' if study['group'] else 'stratified' if study['task']=='Classification' else 'K-fold'
         st.caption(f"{study.get('evaluation_folds',5)} {scheme} folds × {study.get('evaluation_repeats',1)} repeat(s). There is no separate validation partition.")
@@ -45,24 +45,24 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
     for name in MODEL_NAMES:
         with st.container(border=True):
             st.subheader(name)
-            include=st.checkbox('Consider '+name,value=name in ('Baseline','Linear / logistic','Random forest'),key='run_include_'+name,disabled=locked)
+            include=st.checkbox('Consider '+name,value=name in ('Baseline','Linear / logistic','Random forest'),key='run_include_'+name,disabled=locked,help='Include this model in the next comparison.')
             if not include:
                 st.caption('Not included in the next comparison.')
                 continue
             a,b=st.columns(2)
-            method=a.selectbox('Search method · '+name,['Grid search','Randomized search'],key='run_search_'+name,disabled=locked)
-            iterations=b.number_input('Random search candidates · '+name,1,200,10,key='run_iterations_'+name,disabled=locked or method=='Grid search')
+            method=a.selectbox('Search method · '+name,['Grid search','Randomized search'],key='run_search_'+name,disabled=locked,help='Grid tests every combination. Randomized search samples a limited number of combinations.')
+            iterations=b.number_input('Random search candidates · '+name,1,200,10,key='run_iterations_'+name,disabled=locked or method=='Grid search',help='Maximum number of parameter combinations to sample for this model.')
             options=parameter_options(study['task'],name)
             specs=parameter_specs(study['task'],name)
             estimator=make_pipeline(S.config,study['task'],name,{},study['seed']).named_steps['model']
             fixed=network_controls(locked) if name=='Neural network (MLP)' else {}
             defaults={**estimator.get_params(),**fixed}
             available=list(options)
-            if fixed and not st.checkbox('Tune architecture, activation, or learning rate',key='run_nn_tune_structure',disabled=locked):
+            if fixed and not st.checkbox('Tune architecture, activation, or learning rate',key='run_nn_tune_structure',disabled=locked,help='Allow the search to vary the network settings instead of keeping the values above fixed.'):
                 available=[key for key in available if key not in fixed]
             tune_key='run_tune_'+name
             if tune_key in S:S[tune_key]=[key for key in S[tune_key] if key in available]
-            selected=st.multiselect('Hyperparameters to tune · '+name,available,default=[key for key in available if key not in fixed],key=tune_key,disabled=locked)
+            selected=st.multiselect('Hyperparameters to tune · '+name,available,default=[key for key in available if key not in fixed],key=tune_key,disabled=locked,help='Select settings to vary during model comparison. Unselected settings stay fixed.')
             if name=='Baseline':st.caption('The baseline has one meaningful tuning parameter: its prediction strategy.')
             if name in ('Support vector machine','Neural network (MLP)','Nearest neighbors'):
                 st.caption('Numeric scaling is usually useful for this model; configure it explicitly under Build pipeline.')
@@ -78,7 +78,7 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
                 else:
                     default_mode,initial=specs[parameter]
                     modes=['Values','Integer range'] if default_mode=='Integer range' else ['Values','Uniform range','Log-uniform range'] if default_mode!='Values' or parameter=='gamma' else ['Values']
-                    mode=st.selectbox('Sampling for '+parameter+' · '+name,modes,index=modes.index(default_mode),key='run_sampling_'+name+'_'+parameter,disabled=locked)
+                    mode=st.selectbox('Sampling for '+parameter+' · '+name,modes,index=modes.index(default_mode),key='run_sampling_'+name+'_'+parameter,disabled=locked,help='Choose exact options or a distribution from which to draw values.')
                     sampling[parameter]=mode
                     if mode=='Values' and default_mode!='Values':initial=[defaults[parameter]]
                     elif parameter=='gamma' and mode!='Values':initial=[.0001,1.]
@@ -88,8 +88,8 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
             with st.expander('Fixed defaults · '+name):
                 st.json({key:value for key,value in defaults.items() if key not in selected})
             plans.append((name,raw,method,int(iterations),sampling,fixed))
-    label=st.text_input('Experiment label',value='Model comparison',key='run_label',disabled=locked)
-    note=st.text_area('Hypothesis / what changed?',key='run_note',disabled=locked)
+    label=st.text_input('Experiment label',value='Model comparison',key='run_label',disabled=locked,help='Name this set of runs so you can identify it in the results.')
+    note=st.text_area('Hypothesis / what changed?',key='run_note',disabled=locked,help='Record what you changed and how you expect it to affect performance.')
     S.training_controls={key:S[key] for key in S if key.startswith(('run_include_','run_tune_','run_values_','run_search_','run_iterations_','run_sampling_','run_nn_')) or key in ('run_label','run_note')}
     if st.button('Train selected models',type='primary',disabled=locked):
         if not plans:st.error('Select at least one model to consider.')
@@ -112,7 +112,7 @@ def training_page(study,save_project,go_stage,plot_diagnostics):
     dataframe(scores,hide_index=True,width='stretch')
     st.download_button('Download experiment scores',scores.to_csv(index=False).encode(),'experiment_scores.csv','text/csv')
     lookup={run['id']:run for run in S.runs}
-    choice=st.selectbox('Inspect experiment',list(lookup),format_func=lambda key:key+' · '+lookup[key]['name']+' · '+lookup[key]['label'],key='compare_run')
+    choice=st.selectbox('Inspect experiment',list(lookup),format_func=lambda key:key+' · '+lookup[key]['name']+' · '+lookup[key]['label'],key='compare_run',help='Choose a fitted candidate to review its settings, scores and diagnostics.')
     run=lookup[choice]
     with st.expander('Selected parameters, pipeline and fit warnings'):
         st.write(run['note'] or 'No hypothesis recorded.')

@@ -59,7 +59,7 @@ Datasets are stored as Parquet; definitions and metadata use JSON; estimators us
 1. **Dataset selection:** upload CSV/XLSX or reuse the current project's dataset. There are no built-in sample choices. Files in `data/` can still be uploaded manually.
 2. **Split & evaluation:** choose the target/task, validation-set evaluation or cross-validation, and random or sequential splitting. Reserve an untouched final test in both modes. Random splits can optionally keep entity groups separate.
 3. **Explore:** summary statistics, single-variable distributions, target-colored pairs, class-separation suggestions, and PCA/t-SNE/UMAP embeddings. All views use training rows only.
-4. **Build pipeline:** start with unchanged predictor data. Quick settings opens by default; optionally switch to the directed graph builder. Generate/apply the pipeline before training.
+4. **Build pipeline:** open **By feature** to set a type, missing-value rule and processing steps for each predictor. Apply the pipeline before training.
 5. **Train & compare:** each model has its own inclusion checkbox, tunable parameter selection, candidate values, and grid/randomized-search controls. Compare the resulting selection scores and best settings.
 6. **Final test:** commit one model, refit it on all development rows, and evaluate once on the reserved test. This freezes the study.
 7. **Predict & monitor:** predict on new raw-input batches and inspect input drift and available outcome metrics.
@@ -69,9 +69,21 @@ Workflow navigation shows a checkmark after a step is completed. Dataset selecti
 
 Selecting a changed dataset saves the prior workflow, clears the active study and its downstream objects, and restarts progress after Dataset selection. Resplitting also resets downstream progress. Changing missing-value rules preserves valid partition membership but invalidates exploration and subsequent progress. Pipeline edits invalidate subsequent completion without deleting earlier experiment records.
 
-## Graph pipelines and unchanged defaults
+## Build a pipeline by feature
 
-New pipelines have an input node and no transformations. Predictor values, column order, and missing cells pass through unchanged. The target and optional group ID are not predictors. Previously requested custom missing-value markers remain part of the input contract. In Quick settings, imputation, categorical encoding, scaling, numeric conversion, missingness indicators, and feature expansion are all off by default. Estimators that require numeric/complete inputs will report errors until appropriate operations are explicitly added.
+Each predictor has a row showing its name and training-set missing count. Choose **Numeric**, **Categorical** or **Exclude**. Exclude identifiers and any values that will be unavailable at prediction time. The target and optional group ID are always excluded. Hover over a question mark for help.
+
+- For numbers, fill gaps with a median, mean, most frequent value or zero, or leave them missing. Select transformations and scalers in the order you want them applied. For example, choose **Signed log** then **Standard** to compress extremes before standardizing.
+- For categories, keep gaps, fill with the most frequent value or use a missing label. One-hot encoding is the default. Ordinal encoding assigns numeric codes in sorted order.
+- Under **Custom features**, increase the count, name each new column and enter a formula. A formula uses the filled numeric inputs in their original units, before transformations and scaling. It can also use earlier formulas before their transformations. Undefined results become missing, so each formula has its own missing-value rule.
+
+For example, with the simulated shipment data, enter `\frac{[weight_kg]}{[pallets]}` for weight per pallet. Use brackets for names containing spaces. Supported syntax includes `+`, `-`, `*`, `/`, `^`, parentheses, `\times`, `\cdot`, `\frac{a}{b}`, `\sqrt{x}`, `log` (natural), `ln`, `log1p`, `exp`, `abs`, `sin` and `cos`. Only numeric inputs and arithmetic are allowed.
+
+**Apply pipeline** checks the settings and previews transformed training rows. Models learn missing-value replacements, encodings and scales separately in every training fold. Prediction files need only the selected raw predictors. The fitted pipeline recreates the custom features.
+
+## Quick settings and graph builder
+
+**Quick settings** applies shared preprocessing across groups of predictors. **Graph builder** supports branching and merging. Switching views leaves the applied pipeline unchanged until you apply or generate another one. Before any pipeline is applied, the input graph passes predictors through unchanged.
 
 The graph uses node controls and a directed visual diagram. Select a node below the graph, then choose **Duplicate**, **Filter columns**, or **Transform**. Duplicate asks only for the number of copies; Filter columns chooses a subset; Transform adds one configured transformation. Nodes receive automatic names, with **Rename** available afterward. **Delete** removes the node and all downstream nodes, including dependent merges. **Select as final node** chooses the pipeline output, marked orange. If deleted, the output resets to all predictors. Branches can be copied, filtered, or transformed again. **Merge branches** concatenates columns in the selected parent order, aligns rows, and prefixes output column names with branch IDs. It does not join different datasets or change rows.
 

@@ -17,7 +17,7 @@ FORMAT_VERSION = 1
 # Never approve the complete unknown-type list from an uploaded archive.
 TRUSTED_CUSTOM_TYPES = {
     'sklearn.neural_network._stochastic_optimizers.AdamOptimizer',
-    'ml_lab.features.FeatureBuilder', 'ml_lab.graph.GraphTransformer', 'numpy.dtype', 'sklearn.tree._tree.Tree',
+    'ml_lab.feature_steps.FeatureSteps', 'ml_lab.features.FeatureBuilder', 'ml_lab.graph.GraphTransformer', 'numpy.dtype', 'sklearn.tree._tree.Tree',
     # Nearest-neighbor pipelines on small numeric tables use the KD-tree backend.
     'sklearn.neighbors._kd_tree.KDTree', 'sklearn.metrics._dist_metrics.EuclideanDistance64',
     'scipy.interpolate._bsplines.BSpline', 'scipy.interpolate._bsplines._BSpline',
