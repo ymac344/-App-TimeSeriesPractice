@@ -31,6 +31,11 @@ def comparison_chart(series, value, kind, outcomes=None, *, rates=False):
     """Aggregate the training distribution without sending individual rows to the chart."""
     fig = go.Figure()
     marker = None
+    # Treat 0/1 indicators as discrete even when imported as numeric predictors.
+    if outcomes is not None and kind == "Numeric":
+        levels = pd.to_numeric(series, errors="coerce").dropna().unique()
+        if len(levels) == 2 and set(levels) == {0, 1}:
+            kind = "Binary"
     if kind in ("Categorical", "Binary"):
         labels = binary_labels(series) if kind == "Binary" else series.astype("string").str.strip()
         current = binary_labels(pd.Series([value])).iloc[0] if kind == "Binary" else value
@@ -39,36 +44,43 @@ def comparison_chart(series, value, kind, outcomes=None, *, rates=False):
         shown = counts.head(7).to_dict()
         if current is not None:
             shown[current] = int(counts.get(current, 0))
+        if kind == "Binary":
+            shown = dict(sorted(shown.items()))
         names = list(shown)
         heights = list(shown.values())
         colors = ["#fff3b1" if k == current else BLUE for k in names]
         groups = labels.map({name: i for i, name in enumerate(names)})
         if counts.sum() > sum(heights):
             groups = groups.mask(labels.notna() & groups.isna(), len(names))
-            names.append("Other categories")
+            other = "Other categories"
+            while other in names:
+                other += " (grouped)"
+            names.append(other)
             heights.append(int(counts.sum() - sum(heights)))
             colors.append(SKY)
         if current is not None:
-            share = 100 * shown[current] / len(series)
+            total = labels.notna().sum() if outcomes is not None else len(series)
+            share = 100 * shown[current] / max(1, total)
+            population = "valid training values" if outcomes is not None else "training rows"
             summary = (
-                f"{share:.3f}% of training rows have this value."
+                f"{share:.3f}% of {population} match this input."
                 if shown[current]
                 else "This value was absent from training."
             )
         else:
             summary = f"{labels.isna().mean():.3%} of training rows are missing."
         fig.add_bar(
-            x=list(range(len(names))),
+            x=names,
             y=heights,
             marker_color=colors,
             customdata=names,
             hovertemplate="%{customdata} · %{y} rows<extra></extra>",
         )
-        fig.update_xaxes(tickmode="array", tickvals=list(range(len(names))), ticktext=names)
+        fig.update_xaxes(type="category", categoryorder="array", categoryarray=names)
         if current is not None:
-            marker = names.index(current)
+            marker = current
             fig.add_scatter(
-                x=[names.index(current)],
+                x=[current],
                 y=[shown[current]],
                 mode="markers",
                 marker=dict(color=GOLD, size=10, symbol="diamond"),
@@ -122,6 +134,17 @@ def comparison_chart(series, value, kind, outcomes=None, *, rates=False):
         dragmode=False,
     )
     if outcomes is not None:
+        bars = fig.data[0]
+        total = sum(bars.y)
+        if not total:
+            return None, "No valid training values to compare."
+        bars.text = [str(n) for n in bars.y]
+        bars.textposition = "none"
+        bars.hovertemplate = "%{y:.3f}% · %{text} training rows<extra></extra>"
+        # The selected category diamond shares the bars' scale.
+        for trace in fig.data:
+            trace.y = [100 * float(n) / total for n in trace.y]
+        fig.update_yaxes(title="Frequency", ticksuffix="%", automargin=True)
         add_averages(fig, groups, outcomes, rates)
     if marker is not None:
         fig.add_shape(
@@ -330,7 +353,7 @@ def single_prediction(study, model, meta, save):
         help="Each group includes training rows with the same category or values in the same interval. Differences can reflect other features that vary across groups.",
     )
     st.caption(
-        "Bars count training rows. The lower chart compares their observed and predicted averages. The gold dashed line marks your input, clipped at the nearest edge for outliers."
+        "Bars show the percentage of valid training values in each group. The lower chart compares their observed and predicted averages. The gold dashed line marks your input, clipped at the nearest edge for outliers."
     )
     label = None
     if classification:
@@ -365,7 +388,7 @@ def single_prediction(study, model, meta, save):
                     width="stretch",
                     config={"displayModeBar": False},
                     report_title=f"Observation · {name}" + (f" · class {label}" if classification else ""),
-                    alt=f"Training distribution of {name} with observed and predicted group averages. {summary}",
+                    alt=f"Relative frequencies of {name} in training with observed and predicted group averages. {summary}",
                     record=pd.notna(current),
                 )
     if submit:
