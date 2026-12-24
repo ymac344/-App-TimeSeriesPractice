@@ -6,6 +6,7 @@ from ml_lab.feature_steps import filtered_study, lag_requests
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+from sklearn import __version__ as sklearn_version
 from ml_lab.display import dataframe, plot
 from sklearn.inspection import permutation_importance
 from ml_lab.engine import MODEL_NAMES, make_pipeline, score_table, cv_splits
@@ -75,7 +76,14 @@ def training_page(study,save_project,go_stage):
     plans=[]
     for name in MODEL_NAMES:
         with st.container(border=True):
-            st.subheader(name)
+            estimator=make_pipeline(S.config,study['task'],name,{},study['seed']).named_steps['model']
+            cls=type(estimator)
+            module=cls.__module__.split('.')[1]
+            version='.'.join(sklearn_version.split('.')[:2])
+            url=f'https://scikit-learn.org/{version}/modules/generated/sklearn.{module}.{cls.__name__}.html'
+            with st.container(horizontal=True,vertical_alignment='center',gap='small'):
+                st.subheader(name,width='content')
+                st.markdown(f'[{cls.__name__} documentation ↗]({url})',width='content')
             include=st.checkbox('Consider '+name,value=name in ('Baseline','Linear / logistic','Random forest'),key='run_include_'+name,disabled=locked,help='Include this model in the next comparison.')
             if not include:
                 st.caption('Not included in the next comparison.')
@@ -97,7 +105,6 @@ def training_page(study,save_project,go_stage):
             iterations=b.number_input('Random search candidates · '+name,1,200,10,key='run_iterations_'+name,disabled=locked or method=='Grid search',help='Maximum number of parameter combinations to sample for this model.')
             options=parameter_options(study['task'],name)
             specs=parameter_specs(study['task'],name)
-            estimator=make_pipeline(S.config,study['task'],name,{},study['seed']).named_steps['model']
             fixed=network_controls(locked) if name=='Neural network (MLP)' else {}
             defaults={**estimator.get_params(),**fixed}
             available=list(options)

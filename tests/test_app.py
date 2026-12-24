@@ -669,6 +669,11 @@ def test_baseline_checklist_and_saved_selection():
         click(at,'Continue to preprocessing')
         click(at,'Apply pipeline')
         stage(at,3)
+        from ml_lab.engine import MODEL_NAMES
+        docs=[m.value for m in at.markdown if 'https://scikit-learn.org/' in m.value]
+        assert len(docs)==len(MODEL_NAMES)
+        assert 'sklearn.linear_model.'+('Ridge' if task=='Regression' else 'LogisticRegression')+'.html' in docs[1]
+        assert 'sklearn.neural_network.MLP'+('Regressor' if task=='Regression' else 'Classifier')+'.html' in docs[-1]
         assert all(at.checkbox(key='run_benchmark_'+option).value for option in options)
         assert not any(s.label.endswith(' · Baseline') for s in at.selectbox)
         select_models(at,['Baseline'])
