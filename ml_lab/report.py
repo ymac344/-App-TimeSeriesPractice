@@ -131,6 +131,11 @@ def report(project, state, settings, raw, processed, images, activity):
                 )
             }
         )
+        if study.get("split_strategy") == "Sequential":
+            details["Sort order"] = " → ".join(
+                item["column"] + (" (increasing)" if item["ascending"] else " (decreasing)")
+                for item in study.get("sort_order", [])
+            ) or "Uploaded row order"
         details["Applied pipeline"] = (
             "Committed run " + final["candidate"]["id"] if final else "Current applied settings"
         )

@@ -145,3 +145,21 @@ def test_reloaded_project_preserves_activity_and_plots():
         book = openpyxl.load_workbook(io.BytesIO(z.read("report.xlsx")))
         assert len(book["Plots"]._images) == 1
         assert any(cell.hyperlink for cell in book["Overview"]["A"])
+
+
+def test_sequential_order_round_trip():
+    frame = sample_data(80)
+    order = [{"column": "category", "ascending": True}, {"column": "feature_2", "ascending": False}]
+    study = split_study(frame, "target", "Regression", split_strategy="Sequential", sort_order=order)
+    state = dict(study=study, config=default_config(study), selected_data=frame, source_data=frame, runs=[])
+    payload, notes = build_archive({"name": "Ordered"}, state, [], {})
+    assert not notes
+    _, restored = read_project(payload)
+    assert restored["study"]["sort_order"] == order
+    with ZipFile(io.BytesIO(payload)) as z:
+        report = openpyxl.load_workbook(io.BytesIO(z.read("report.xlsx")))
+        assert ("Sort order", "category (increasing) → feature_2 (decreasing)") in list(report["Overview"].values)
+        for key, name in [("train", "train"), ("val", "validation"), ("test", "test")]:
+            raw = pd.read_csv(z.open(f"data/raw/{name}.csv"))
+            np.testing.assert_array_equal(raw["study_row"], study[key])
+            np.testing.assert_array_equal(restored["study"][key], study[key])

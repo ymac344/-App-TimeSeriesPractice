@@ -88,7 +88,7 @@ For example, with the simulated shipment data, enter `\frac{[weight_kg]}{[pallet
 
 ### Lagged features
 
-This section appears only for a **Sequential** row split. Sort the data chronologically before creating the study.
+This section appears only for a **Sequential** row split. Choose the time column first in **Sort columns** and use increasing order for chronological splits.
 
 Choose a date or numeric period under **Temporal feature** and select one or more identifiers under **Match observations by**. For example, select SKU and store if the same SKU appears at multiple stores. Leave the matching list empty only when there is one row per period. Each combination of time and IDs must be complete and unique after row exclusions. Duplicate combinations block application. The group ID from the split screen may serve as a matching key without becoming a predictor.
 
@@ -98,7 +98,7 @@ Check a source such as `price` and set **Periods back** to 2 to add `price_lag_2
 
 Each fit stores time, IDs and source values from its fitting rows. During prediction, a submitted row with the same time and IDs replaces its history entry for that batch. Separate batches do not update saved history.
 
-For forecasting, sort the original file chronologically before selecting **Sequential** in Split & evaluation. The lag operation itself preserves partition membership and restores input row order. Avoid random splits for evaluating future periods.
+For forecasting, select **Sequential** in Split & evaluation and order by time first. The lag operation itself preserves partition membership and restores input row order. Avoid random splits for evaluating future periods.
 
 ## Quick settings and graph builder
 
@@ -123,9 +123,11 @@ The graph uses actual sklearn transformers. See the [preprocessing reference](ht
 
 ## Evaluation and hyperparameter tuning
 
+**Sequential order** lets you pick one or more sort columns in priority order. Use the arrows to reorder them and choose increasing (default) or decreasing separately for each column. For example, sort by date first and then by SKU within each date. Use four-digit years in dates, preferably YYYY-MM-DD. Missing values sort last and exact ties keep their original order. Leave the list empty to keep uploaded order. Splits are row-based, so equal dates can span partitions.
+
 **Validation set:** defaults to 60% training, 20% validation, and 20% final test. Every candidate is fitted only on training rows and scored on the fixed validation partition. The selected candidate is refitted on training plus validation only when committing to the final test.
 
-**Cross-validation:** defaults to 80% development rows and 20% final test, with no separate validation partition. Choose 3, 5, or 10 folds. Random classification folds are stratified; random regression uses shuffled K-fold; grouped data uses GroupKFold. Repeats are available for random ungrouped folds. Sequential evaluation preserves the uploaded row order: test rows come last, and CV uses expanding training windows followed by later scoring windows. Sort time-ordered data before uploading. Grouping and sequential splitting cannot be combined. This does not create lag features or a forecasting model automatically.
+**Cross-validation:** defaults to 80% development rows and 20% final test, with no separate validation partition. Choose 3, 5, or 10 folds. Random classification folds are stratified; random regression uses shuffled K-fold; grouped data uses GroupKFold. Repeats are available for random ungrouped folds. Sequential evaluation reserves the last rows for testing. CV uses expanding training windows followed by later scoring windows. Grouping and sequential splitting cannot be combined. This does not create lag features or a forecasting model automatically.
 
 Model cards cover baseline, Ridge/logistic regression, decision trees, random forests, gradient boosting, nearest neighbors, support vector machines, and multilayer perceptrons (MLP). Each predictive model exposes 3–5 common hyperparameters; the baseline has one meaningful strategy setting. Newly selected cards expose all their suggested parameters. Grid inputs start with singleton lists containing this app’s actual estimator defaults. Edit `[100]` to `[50, 100, 200]` to try three values. Unselected parameters retain their fixed defaults.
 

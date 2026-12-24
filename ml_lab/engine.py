@@ -4,7 +4,7 @@ import json
 import time
 import warnings
 import numpy as np
-from ml_lab.feature_steps import filtered_study, lag_keys, lag_requests
+from ml_lab.feature_steps import filtered_study, lag_keys, lag_requests, parse_dates
 import pandas as pd
 from sklearn.base import clone
 from sklearn.compose import ColumnTransformer
@@ -48,8 +48,34 @@ def fingerprint(df):
     return hashlib.sha256(pd.util.hash_pandas_object(df.astype(str), index=True).values.tobytes()
                           +json.dumps(list(df.columns)).encode()).hexdigest()[:16]
 
+def sequential_sort_key(series):
+    """Sort CSV date strings chronologically without changing model inputs."""
+    if pd.api.types.is_numeric_dtype(series) or pd.api.types.is_datetime64_any_dtype(series):
+        return series
+    text = series.astype("string").str.strip()
+    present = text.dropna()
+    if not present.empty and present.str.contains(r"\d{4}").all():
+        dates = parse_dates(text)
+        if dates.notna().sum() == len(present):
+            return dates
+    return text
+
+
+def sequential_indices(data, target, sort_order):
+    """Keep study row IDs stable and order only the partition indices."""
+    columns = [item["column"] for item in sort_order]
+    ascending = [item["ascending"] for item in sort_order]
+    if len(set(columns)) != len(columns) or any(c == target or c not in data for c in columns):
+        raise ValueError("Choose distinct sort columns other than the target.")
+    if not all(isinstance(direction, bool) for direction in ascending):
+        raise ValueError("Choose increasing or decreasing order for each column.")
+    return data[columns].sort_values(
+        columns, ascending=ascending, key=sequential_sort_key, kind="stable", na_position="last"
+    ).index.to_numpy()
+
+
 def split_study(df, target, task, test_size=.2, val_size=.2, seed=42, group=None, deduplicate=False,
-                evaluation='Validation set', split_strategy='Random', folds=5, repeats=1):
+                evaluation='Validation set', split_strategy='Random', folds=5, repeats=1, sort_order=None):
     if evaluation not in ('Validation set','Cross-validation'):raise ValueError('Choose a supported evaluation method.')
     if split_strategy not in ('Random','Sequential'):raise ValueError('Choose random or sequential splitting.')
     if split_strategy=='Sequential' and group:raise ValueError('Sequential splitting cannot also group entities. Choose one split strategy.')
@@ -80,7 +106,8 @@ def split_study(df, target, task, test_size=.2, val_size=.2, seed=42, group=None
         raise ValueError('Use at least 40 labeled rows after removing exact duplicates.')
     if not .05 <= test_size <= .4 or (evaluation=='Validation set' and not .05 <= val_size <= .4) or test_size+val_size > .6:
         raise ValueError('Validation and test must each be 5–40%, with at least 40% left for training.')
-    idx = np.arange(len(data))
+    sort_order = list(sort_order or []) if split_strategy == 'Sequential' else []
+    idx = sequential_indices(data, target, sort_order) if sort_order else np.arange(len(data))
     if split_strategy=='Sequential':
         n_test=int(np.ceil(len(data)*test_size));n_val=int(np.ceil(len(data)*val_size))
         train=idx[:len(data)-n_test-n_val]
@@ -115,7 +142,7 @@ def split_study(df, target, task, test_size=.2, val_size=.2, seed=42, group=None
             raise ValueError('Every partition must contain every class. Use more data, fewer classes or another group/seed.')
     return dict(data=data, target=target, task=task, train=train, val=val, test=test, seed=seed, group=group,
                 fingerprint=fingerprint(data), dropped_target=dropped_target, duplicates_removed=duplicates_removed,
-                evaluation=evaluation,split_strategy=split_strategy,evaluation_folds=int(folds),evaluation_repeats=1 if group or split_strategy=='Sequential' else int(repeats))
+                evaluation=evaluation,split_strategy=split_strategy,sort_order=sort_order,evaluation_folds=int(folds),evaluation_repeats=1 if group or split_strategy=='Sequential' else int(repeats))
 
 def default_config(study):
     data, target, group = study['data'], study['target'], study['group']

@@ -80,3 +80,20 @@ def test_added_models_random_ranges_and_portable_results(task,name):
     final=final_fit(study,run)
     restored,_=load_bundle(export_bundle(final['pipeline'],manifest(study,final)))
     np.testing.assert_array_equal(restored.predict(frame),final['pipeline'].predict(frame))
+
+
+@pytest.mark.parametrize('evaluation', ['Validation set','Cross-validation'])
+def test_sequential_mixed_sort_with_dates_ties_and_missing(evaluation):
+    frame = pd.DataFrame({'day':['12/31/2024','01/02/2025',None,'02/03/2024']*20,
+                          'sku':np.arange(80)%3,'target':np.arange(80)})
+    order=[{'column':'day','ascending':True},{'column':'sku','ascending':False}]
+    study=split_study(frame,'target','Regression',split_strategy='Sequential',evaluation=evaluation,sort_order=order)
+    expected=frame.assign(day=pd.to_datetime(frame.day)).sort_values(['day','sku'],ascending=[True,False]).index
+    np.testing.assert_array_equal(np.concatenate([study[k] for k in ('train','val','test')]),expected)
+    assert study['data']['day'].equals(frame.day)
+    assert study['sort_order']==order
+    if evaluation=='Cross-validation':
+        for fit,score in cv_splits(study,3):
+            np.testing.assert_array_equal(study['train'][fit],expected[fit])
+            np.testing.assert_array_equal(study['train'][score],expected[score])
+            assert fit.max()<score.min()

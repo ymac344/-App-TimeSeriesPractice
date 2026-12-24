@@ -807,3 +807,34 @@ def test_manual_save_indicator_changes_only_after_edits():
     assert '↻' in status()
     click(at,'Save workflow now')
     assert '✓' in status()
+
+
+def test_sequential_order_controls_persist_and_apply():
+    import numpy as np
+    import pandas as pd
+    from ml_lab.progress import STAGES
+    frame = pd.DataFrame({'sku':np.arange(80)%5, 'period':np.arange(80)%8, 'y':np.arange(80)})
+    at = uploaded_app(frame)
+    assert not any(w.label=='Sort columns' for w in at.multiselect)
+    at.radio(key='split_strategy').set_value('Sequential').run()
+    assert 'y' not in at.multiselect(key='split_sort_columns').options
+    at.multiselect(key='split_sort_columns').set_value(['sku','period']).run()
+    healthy(at)
+    assert at.radio(key='split_direction_1').value == 'Increasing'
+    at.radio(key='split_direction_0').set_value('Decreasing').run()
+    at.button(key='priority_up_1').click().run()
+    healthy(at)
+    assert at.multiselect(key='split_sort_columns').value == ['period','sku']
+    assert at.radio(key='split_direction_0').value == 'Decreasing'
+    click(at,'Create study')
+    study=at.session_state['study']
+    expected=frame.sort_values(['period','sku'],ascending=[True,False]).index
+    np.testing.assert_array_equal(np.concatenate([study[k] for k in ('train','val','test')]),expected)
+    resumed=AppTest.from_file(str(APP),default_timeout=120).run()
+    click(resumed,'Open selected project')
+    resumed.sidebar.radio[0].set_value(STAGES[2]).run()
+    assert resumed.multiselect(key='split_sort_columns').value == ['period','sku']
+    assert resumed.radio(key='split_direction_0').value == 'Decreasing'
+    resumed.selectbox(key='split_target').set_value('sku').run()
+    healthy(resumed)
+    assert resumed.multiselect(key='split_sort_columns').value == ['period']

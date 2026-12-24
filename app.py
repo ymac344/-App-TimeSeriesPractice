@@ -100,6 +100,7 @@ with st.sidebar:
         if any(key in review for key,label in WORKFLOW if label in available):st.caption('↻ Needs review after changes')
         if S.pending_edits:st.caption('Drafts autosave when you switch screens. Confirm changes on each screen to use them.')
         st.caption('Project: '+S.project['name'])
+        timestamp_slot=st.empty()
         save_column, icon_column=st.columns([5,1],gap='small',vertical_alignment='center')
         save_help = 'Save the data, settings, drafts, trained models and results so far. '
         if os.environ.get("ML_LAB_PROJECTS_DIR"):
@@ -110,7 +111,6 @@ with st.sidebar:
             save_project('Manual workflow snapshot')
         status_slot=icon_column.empty()
         archive_slot=st.empty()
-        timestamp_slot=st.empty()
     st.divider()
     activity_placeholder=st.empty()
 
@@ -154,24 +154,65 @@ def dataset_page():
         S['_next_stage']=STAGES[2];st.rerun()
 
 
+def move_sort_column(position, offset):
+    columns = list(S.split_sort_columns)
+    other = position + offset
+    columns[position], columns[other] = columns[other], columns[position]
+    S.split_sort_columns = columns
+
+
+def remove_target_from_sort():
+    if S.split_target in S.get('split_sort_columns', []):
+        S.split_sort_columns = [c for c in S.split_sort_columns if c != S.split_target]
+
+
+def sequential_controls(columns, target):
+    st.markdown('**Sequential order**', help='Training takes the first rows in this order. Validation follows when enabled, and the final test takes the last rows. Cross-validation uses expanding training windows.')
+    selected = st.multiselect(
+        'Sort columns', [c for c in columns if c != target], key='split_sort_columns',
+        placeholder='Keep uploaded row order',
+        help='Select columns in priority order. Each additional column breaks ties. The target is excluded to avoid using outcomes to choose partitions.',
+    )
+    if not selected:
+        st.caption('Using uploaded row order. For forecasting, choose a date or period first and use increasing order.')
+        return []
+    st.caption('Sort first by column 1. Use the arrows to change priority. Missing values come last. Exact ties keep their uploaded order.')
+    order = []
+    for i, name in enumerate(selected):
+        with st.container(horizontal=True, vertical_alignment='center', gap='small'):
+            st.text(f'{i+1}. {name}')
+            direction = st.radio(
+                f'Sort direction for {name}', ['Increasing', 'Decreasing'], horizontal=True,
+                key=f'split_direction_{columns.index(name)}', label_visibility='collapsed',
+                help='Increasing puts smaller or earlier values first. Decreasing puts larger or later values first.',
+            )
+            if len(selected) > 1:
+                st.button('', icon=':material/arrow_upward:', key=f'priority_up_{i}', disabled=i==0,
+                          help=f'Move {name} up one priority.', on_click=move_sort_column, args=(i,-1))
+                st.button('', icon=':material/arrow_downward:', key=f'priority_down_{i}', disabled=i==len(selected)-1,
+                          help=f'Move {name} down one priority.', on_click=move_sort_column, args=(i,1))
+        order.append({'column': name, 'ascending': direction == 'Increasing'})
+    return order
+
+
 def split_page():
     df=S.get('selected_data')
     if df is None:df=S.get('source_data')
     if df is None:
         st.info('Select a dataset first.')
         return
-    source=S.get('selected_source',S.study['source'] if S.study else 'Project dataset')
+    source=S.get('selected_source',(S.study or {}).get('source','Project dataset'))
     label=source
     st.header('2 · Split & evaluation')
     st.caption('Choose how models will be evaluated and tuned. A separate final test is reserved in both approaches.')
     evaluation=st.radio('Evaluation approach',['Validation set','Cross-validation'],horizontal=True,key='split_evaluation',help='Validation uses one fixed split. Cross-validation rotates the scoring fold and averages the results.')
-    strategy=st.radio('Row split strategy',['Random','Sequential'],horizontal=True,key='split_strategy',help='Random shuffles rows. Sequential preserves their order, so sort by time first for chronological evaluation.')
-    if strategy=='Sequential':st.info('Rows are used in their existing order: earliest rows for training, later rows for validation (if selected), and the last rows for the final test. Cross-validation uses expanding training windows. Sort your dataset into the intended order before uploading.')
+    strategy=st.radio('Row split strategy',['Random','Sequential'],horizontal=True,key='split_strategy',help='Random shuffles rows. Sequential splits rows in the order you choose below.')
     if S.study:st.info('Creating a new study clears active experiments. Prior workflows remain in the project repository. A previously viewed test set is not unseen again.')
     with st.container(border=True):
         cols=list(df.columns)
-        target=st.selectbox('Target column',cols,index=len(cols)-1,key='split_target',help='Choose the outcome you want the model to predict.')
+        target=st.selectbox('Target column',cols,index=len(cols)-1,key='split_target',on_change=remove_target_from_sort,help='Choose the outcome you want the model to predict.')
         task=st.selectbox('Prediction task',['Regression','Classification'],index=0,key='split_task',help='Regression predicts a quantity. Classification predicts a category, including numeric class codes.')
+        sort_order = sequential_controls(cols, target) if strategy=='Sequential' else []
         group=st.selectbox('Group identifier (optional, random splits only)',[None]+cols,format_func=lambda c:'None' if c is None else c,disabled=strategy=='Sequential',key='split_group',help='Keep all rows for each entity together so the same entity cannot appear on both sides of a split.')
         a,b,c=st.columns(3)
         val=a.slider('Validation %',10,30,20,5,key='split_val',help='Percentage of rows reserved for comparing models before the final test.') if evaluation=='Validation set' else 0
@@ -188,7 +229,7 @@ def split_page():
         submit=st.button('Create study',type='primary')
     if submit:
         try:
-            study=split_study(df,target,task,test/100,val/100,int(seed),group if strategy=='Random' else None,dedup,evaluation,strategy,folds,repeats)
+            study=split_study(df,target,task,test/100,val/100,int(seed),group if strategy=='Random' else None,dedup,evaluation,strategy,folds,repeats,sort_order=sort_order)
             if evaluation=='Cross-validation':cv_splits(study,folds,study['evaluation_repeats'])
             clear_study(study,label);S.source_data=df.copy();go_stage(1,'Study created')
         except (ValueError,TypeError) as error:st.error('Could not create study: '+str(error))
