@@ -37,6 +37,8 @@ environment, run the following commands if pipeline.json is present.
     python -m pip install -r requirements.txt
     python preprocess.py
 pipeline.json describes the applied settings. ml_lab/ contains supporting code.
+When preprocessing code is included, LICENSE contains its MIT terms. It does
+not grant rights to the uploaded data.
 Unapplied drafts are saved for editing only. Missing sections indicate work
 that has not been completed yet. This archive includes data and test labels.
 """
@@ -119,6 +121,7 @@ def build_archive(project, state, activity, plots):
             for part, frame in processed.items():
                 csv(f"data/preprocessed/{part}.csv", frame, settings["row_id"])
             out.writestr("pipeline.json", json.dumps(settings, indent=2, ensure_ascii=False))
+            out.write(ROOT.parent / "LICENSE", "LICENSE")
             out.write(ROOT / "preprocess.py", "preprocess.py")
             out.writestr("ml_lab/__init__.py", "")
             for module in ("engine", "features", "feature_steps", "graph", "missing"):

@@ -1,5 +1,6 @@
 import io
 import json
+from pathlib import Path
 import subprocess
 import sys
 from zipfile import ZipFile
@@ -58,6 +59,7 @@ def test_portable_preprocessing(tmp_path, mode, builder):
         assert ("data/preprocessed/validation.csv" in z.namelist()) == (mode == "Validation set")
         assert ("data/raw/validation.csv" in z.namelist()) == (mode == "Validation set")
         assert b"'=Unsafe" in z.read("data/raw/source.csv")
+        assert z.read("LICENSE") == (Path(__file__).resolve().parents[1] / "LICENSE").read_bytes()
         z.extractall(tmp_path)
     folder = tmp_path / "data" / "preprocessed"
     expected = {path.name: pd.read_csv(path) for path in folder.glob("*.csv")}

@@ -110,7 +110,7 @@ with st.sidebar:
         st.write('University of Rochester  \nSimon Business School')
         st.markdown('**Instructor**  \nYaron Shaposhnik')
         st.markdown('**Licensing**')
-        st.caption('ModelPractice is intended for noncommercial academic use. No software license has been published for the app. Third-party components retain their own licenses.')
+        st.caption('ModelPractice is released under the [MIT License](https://github.com/ymac344/ModelPractice/blob/main/LICENSE). Third-party components retain their own licenses.')
         st.markdown('[Source code](https://github.com/ymac344/ModelPractice) · [Inter font license](https://github.com/ymac344/ModelPractice/blob/main/static/Inter-LICENSE.txt)')
 
 if S.get('_restored_seal'):

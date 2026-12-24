@@ -4,6 +4,10 @@ A hands-on machine learning studio for students and instructors. Upload a CSV or
 
 The interface draws on the University of Rochester [color system](https://brand.rochester.edu/visual-identity/color-system/) and [typography guidance](https://brand.rochester.edu/visual-identity/typography/). ModelPractice uses an original header illustration and serves [Inter](https://github.com/rsms/inter) locally under the [SIL Open Font License](static/Inter-LICENSE.txt).
 
+## License
+
+ModelPractice was developed for OMG411 Supply Chain Analytics at the University of Rochester’s Simon Business School. The [MIT License](LICENSE) covers the original software and documentation, including the preprocessing code distributed in project ZIPs. It permits commercial use. Uploaded datasets and third-party components retain their own terms.
+
 ## Deploy on Streamlit Community Cloud
 
 In [Community Cloud](https://share.streamlit.io/), create an app from GitHub. Choose `ymac344/ModelPractice`, branch `main`, file `app.py`, and Python 3.14 under Advanced settings. Dependencies install from `requirements.txt`. No secrets are required.

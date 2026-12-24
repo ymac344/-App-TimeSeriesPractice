@@ -25,6 +25,7 @@ def test_full_regression_workflow_and_lock():
     details = " ".join(m.value for m in about.markdown)
     assert all(s in details for s in ("OMG411", "Supply Chain Analytics", "University of Rochester",
                                        "Simon Business School", "Yaron Shaposhnik", "Licensing"))
+    assert any("MIT License" in c.value for c in about.caption)
     click(at,'Create study')
     assert [m.value for m in at.metric]==['540','180','180']
     downloads={d.label for d in at.download_button}
