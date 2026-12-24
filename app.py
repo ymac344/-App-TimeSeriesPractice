@@ -465,14 +465,17 @@ def pipeline_diagram(cfg):
 
 def pipeline_page():
     if not require_study():return
-    study=S.study;cfg=S.config;locked=S.final is not None
+    study=S.study;locked=S.final is not None
     st.header('4 · Preprocessing')
     teach('Keep the raw inputs and transformations together so the same steps run during validation and prediction. Apply changes before training a new experiment; earlier runs retain their own configurations.')
     if locked:st.info('The final test has been revealed. This study is frozen; use its model for predictions or create a new study for further exploration.')
-    mode=st.radio('Pipeline builder',['By feature','Quick settings','Graph builder'],horizontal=True,key='cfg_builder_mode',help='Configure individual features, apply shared settings, or build a graph of connected operations.')
-    if mode=='By feature':
-        feature_editor(study,save_project,go_stage)
-        return
+    feature_editor(study,save_project,go_stage)
+
+
+def _legacy_pipeline_editor(study, mode):
+    """Retain the Quick settings and Graph builder editors outside the live workflow."""
+    cfg=S.config
+    locked=S.final is not None
     st.caption('New pipelines leave predictor values unchanged. Add imputation or encoding explicitly if your estimator requires complete numeric inputs.')
     if mode=='Graph builder':
         graph_builder(study,save_project,validate_config)

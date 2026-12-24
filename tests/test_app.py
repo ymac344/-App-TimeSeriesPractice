@@ -35,7 +35,7 @@ def test_full_regression_workflow_and_lock():
     downloads={d.label for d in at.download_button}
     assert 'Download project ZIP' in downloads
     assert downloads.isdisjoint({'Download training data','Download split membership'})
-    click(at,'Continue to preprocessing');use_quick(at);click(at,'Apply pipeline')
+    click(at,'Continue to preprocessing');click(at,'Apply pipeline')
     click(at,'Continue to model training')
     select_models(at,['Baseline','Linear / logistic'])
     click(at,'Train selected models')
@@ -43,12 +43,13 @@ def test_full_regression_workflow_and_lock():
     assert at.session_state['final'] is None
     assert len(at.sidebar.radio[0].options)==7
     stage(at,2)
-    use_quick(at)
-    next(m for m in at.multiselect if m.label=='Pairwise products (max 6)').set_value([('feature_1','feature_2')])
+    at.number_input(key='cfg_formula_count').set_value(1).run()
+    at.text_input(key='cfg_formula_0_name').set_value('product')
+    at.text_input(key='cfg_formula_0_text').set_value('[feature_1]*[feature_2]')
     click(at,'Apply pipeline');click(at,'Continue to model training')
     select_models(at,['Linear / logistic'])
     click(at,'Train selected models')
-    assert at.session_state['runs'][0]['config']['interactions']==[]
+    assert at.session_state['runs'][0]['config']['formulas']==[]
     assert len(at.session_state['runs'])==3
     assert not any(s.label=='Inspect experiment' for s in at.selectbox)
     click(at,'Continue to model inspection')
@@ -74,7 +75,6 @@ def test_full_regression_workflow_and_lock():
     stage(at,3)
     assert next(b for b in at.button if b.label=='Train selected models').disabled
     stage(at,2)
-    use_quick(at)
     assert next(b for b in at.button if b.label=='Apply pipeline').disabled
     stage(at,6)
     click(at,'Run batch prediction')
@@ -92,7 +92,7 @@ def test_classification_smoke():
     from ml_lab.sample import sample_data
     at=uploaded_app(sample_data(task='Classification'))
     next(s for s in at.selectbox if s.label=='Prediction task').set_value('Classification')
-    click(at,'Create study');click(at,'Continue to preprocessing');use_quick(at);click(at,'Apply pipeline');stage(at,3)
+    click(at,'Create study');click(at,'Continue to preprocessing');click(at,'Apply pipeline');stage(at,3)
     select_models(at,['Linear / logistic'])
     click(at,'Train selected models')
     scores=at.session_state['runs'][0]['val_metrics']
@@ -141,7 +141,7 @@ def test_upload_drives_schema_and_new_study_resets_state():
     assert next(s for s in at.selectbox if s.label=='Target column').value=='strength'
     click(at,'Create study')
     assert set(at.session_state['config']['numeric'])=={'observed_temperature','sensor_id'}
-    click(at,'Continue to preprocessing');use_quick(at);click(at,'Apply pipeline');stage(at,3)
+    click(at,'Continue to preprocessing');click(at,'Apply pipeline');stage(at,3)
     select_models(at,['Linear / logistic'])
     click(at,'Train selected models')
     assert len(at.session_state['runs'])==1
@@ -155,7 +155,7 @@ def test_upload_drives_schema_and_new_study_resets_state():
     click(at,'Create study')
     assert at.session_state['study']['target']=='quality'
     assert at.session_state['runs']==[]
-    click(at,'Continue to preprocessing');use_quick(at);click(at,'Apply pipeline');stage(at,3)
+    click(at,'Continue to preprocessing');click(at,'Apply pipeline');stage(at,3)
     select_models(at,['Linear / logistic'])
     click(at,'Train selected models')
     assert 'Balanced accuracy' in at.session_state['runs'][0]['val_metrics']
@@ -214,7 +214,7 @@ def test_custom_missing_markers_apply_clear_runs_and_remove_rules():
     frame.loc[:20,'feature_1']=-999
     frame.loc[:20,'category']='unknown'
     at=uploaded_app(frame)
-    click(at,'Create study');click(at,'Continue to preprocessing');use_quick(at);click(at,'Apply pipeline');stage(at,3)
+    click(at,'Create study');click(at,'Continue to preprocessing');click(at,'Apply pipeline');stage(at,3)
     select_models(at,['Baseline'])
     click(at,'Train selected models')
     assert at.session_state['runs']
@@ -241,13 +241,6 @@ def start_project(at,name='Test analytics project'):
     click(at,'Create project')
 
 
-def use_quick(at):
-    next(r for r in at.radio if r.label=='Pipeline builder').set_value('Quick settings').run()
-    healthy(at)
-    if not next(s for s in at.selectbox if s.label=='Categorical encoding').disabled:
-        next(s for s in at.selectbox if s.label=='Categorical encoding').set_value('One-hot')
-
-
 def select_models(at,names):
     from ml_lab.engine import MODEL_NAMES
     for name in MODEL_NAMES:
@@ -255,15 +248,24 @@ def select_models(at,names):
     healthy(at)
 
 
-def test_graph_authoring_generate_and_repository_resume():
+def enable_legacy_graph_for_test(monkeypatch):
+    # Exercise the retained graph editor without exposing it to users.
+    from ml_lab.graph_ui import graph_builder
+    from ml_lab.engine import validate_config
+    def render(study, save_project, go_stage):
+        graph_builder(study, save_project, validate_config)
+    monkeypatch.setattr('ml_lab.feature_ui.feature_editor', render)
+
+
+def test_graph_authoring_generate_and_repository_resume(monkeypatch):
+    from ml_lab.feature_ui import feature_editor
+    enable_legacy_graph_for_test(monkeypatch)
     from sklearn.datasets import load_iris
     from ml_lab.repository import list_projects,list_snapshots
     frame=load_iris(as_frame=True).frame
     at=uploaded_app(frame)
     next(s for s in at.selectbox if s.label=='Prediction task').set_value('Classification')
     click(at,'Create study');click(at,'Continue to preprocessing')
-    assert next(r for r in at.radio if r.label=='Pipeline builder').value=='By feature'
-    next(r for r in at.radio if r.label=='Pipeline builder').set_value('Graph builder').run()
     click(at,'Generate scikit-learn pipeline')
     assert at.session_state['graph_preview']['columns']==4
     next(s for s in at.selectbox if s.label=='Select a node').set_value('input').run()
@@ -282,13 +284,19 @@ def test_graph_authoring_generate_and_repository_resume():
     assert at.session_state['graph_preview']['columns']==5
     project=at.session_state['project']['id']
     assert len(list_snapshots(project))>=4
-    # A new browser session starts at the repository and can resume stored objects.
+    # Reopen the legacy graph with the live feature editor.
+    monkeypatch.setattr('ml_lab.feature_ui.feature_editor', feature_editor)
     resumed=AppTest.from_file(str(APP),default_timeout=120).run();healthy(resumed)
     assert resumed.sidebar.radio[0].value=='Project details'
     click(resumed,'Open selected project')
     assert resumed.session_state['project']['id']==project
     assert resumed.session_state['generated_pipeline'] is not None
     assert resumed.session_state['graph_preview']['columns']==5
+    stage(resumed,2)
+    assert not any(r.label=='Pipeline builder' for r in resumed.radio)
+    assert resumed.selectbox(key='cfg_feature_0_type').value=='Numeric'
+    click(resumed,'Continue to model training')
+    assert resumed.session_state['config']['graph']['nodes']
     resumed.sidebar.radio[0].set_value('Project details').run()
     click(resumed,'Delete selected project')
     assert not list_projects()
@@ -353,8 +361,10 @@ def test_progress_checks_and_changed_dataset_reset():
     assert '1 · Dataset selection ✓' in at.sidebar.radio[0].options
     click(at,'Create study')
     click(at,'Continue to preprocessing')
-    next(r for r in at.radio if r.label=='Pipeline builder').set_value('Graph builder').run()
-    click(at,'Generate scikit-learn pipeline')
+    assert not any(r.label=='Pipeline builder' for r in at.radio)
+    assert not any(b.label=='Generate scikit-learn pipeline' for b in at.button)
+    assert not any(m.label=='Numeric predictors' for m in at.multiselect)
+    click(at,'Apply pipeline')
     assert '4 · Preprocessing ✓' in at.sidebar.radio[0].options
     stage(at,3);select_models(at,['Linear / logistic']);click(at,'Train selected models')
     assert '5 · Train & compare ✓' in at.sidebar.radio[0].options
@@ -370,11 +380,11 @@ def test_progress_checks_and_changed_dataset_reset():
     assert len(at.sidebar.radio[0].options)==3
 
 
-def test_graph_duplicate_rename_and_cascade_delete():
+def test_graph_duplicate_rename_and_cascade_delete(monkeypatch):
+    enable_legacy_graph_for_test(monkeypatch)
     from ml_lab.sample import sample_data
     at=uploaded_app(sample_data(120).drop(columns='category'))
     click(at,'Create study');click(at,'Continue to preprocessing')
-    next(r for r in at.radio if r.label=='Pipeline builder').set_value('Graph builder').run()
     def action(node,name):
         next(s for s in at.selectbox if s.label=='Select a node').set_value(node).run()
         next(s for s in at.selectbox if s.label=='Node action').set_value(name).run()
@@ -651,7 +661,7 @@ def test_sidebar_saves_pipeline_draft_and_tracks_review_until_retrained():
     assert '5 · Train & compare ✓' in at.sidebar.radio[0].options
 
 
-def test_sidebar_preserves_split_and_quick_choices_across_reopen():
+def test_sidebar_preserves_split_and_feature_choices_across_reopen():
     from ml_lab.sample import sample_data
     from ml_lab.progress import STAGES
     at=uploaded_app(sample_data(120))
@@ -661,17 +671,16 @@ def test_sidebar_preserves_split_and_quick_choices_across_reopen():
     assert at.slider(key='split_test').value == 25
     click(at,'Create study')
     click(at,'Continue to preprocessing')
-    use_quick(at)
-    at.checkbox(key='cfg_quick_indicator').check().run()
+    at.multiselect(key='cfg_feature_0Numeric_steps').set_value(['Standard']).run()
     stage(at,1)
     resumed=AppTest.from_file(str(APP),default_timeout=120).run()
     click(resumed,'Open selected project')
     stage(resumed,2)
-    assert resumed.checkbox(key='cfg_quick_indicator').value
+    assert resumed.multiselect(key='cfg_feature_0Numeric_steps').value==['Standard']
     resumed.sidebar.radio[0].set_value(STAGES[2]).run()
     click(resumed,'Create study')
     click(resumed,'Continue to preprocessing')
-    assert resumed.radio(key='cfg_builder_mode').value=='By feature'
+    assert resumed.multiselect(key='cfg_feature_0Numeric_steps').value==[]
 
 
 def test_baseline_checklist_and_saved_selection():

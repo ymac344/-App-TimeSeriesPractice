@@ -38,7 +38,7 @@ Datasets are stored as Parquet; definitions and metadata use JSON; estimators us
 1. **Dataset selection:** upload CSV/XLSX or reuse the current project's dataset. There are no built-in sample choices. Files in `data/` can still be uploaded manually.
 2. **Split & evaluation:** choose the target/task, validation-set evaluation or cross-validation, and random or sequential splitting. Reserve an untouched final test in both modes. Random splits can optionally keep entity groups separate.
 3. **Explore:** summary statistics, single-variable distributions, target-colored pairs, class-separation suggestions, and PCA/t-SNE/UMAP embeddings. All views use training rows only.
-4. **Preprocessing:** open **By feature** to set a type, missing-value rule and processing steps for each predictor. Apply the pipeline before training.
+4. **Preprocessing:** set a type, missing-value rule and processing steps for each predictor. Apply the pipeline before training.
 5. **Train & compare:** Baseline lists all benchmarks for the task, checked by default. Inspect Baseline to compare their scores. Its best result enters the leaderboard. Other models have their own tuning and search controls. Compare the resulting selection scores and best settings.
 6. **Model inspection** lets you select a trained experiment, examine its errors, rank features by estimated mean absolute SHAP value and plot partial dependence. Validation studies use validation rows. For cross-validation, the fold scores measure held-out performance and the plots describe the candidate fitted on all development rows.
 7. **Final test:** commit one model, refit it on all development rows, and evaluate once on the reserved test. This freezes the study. Compare the original training and validation scores (or the cross-validation mean) with the refitted model and a reference baseline on the test set.
@@ -81,26 +81,9 @@ Each fit stores time, IDs and source values from its fitting rows. During predic
 
 For forecasting, select **Sequential** in Split & evaluation and order by time first. The lag operation itself preserves partition membership and restores input row order. Avoid random splits for evaluating future periods.
 
-## Quick settings and graph builder
+## Older projects
 
-**Quick settings** applies shared preprocessing across groups of predictors. **Graph builder** supports branching and merging. Switching views leaves the applied pipeline unchanged until you apply or generate another one. Before any pipeline is applied, the input graph passes predictors through unchanged.
-
-The graph uses node controls and a directed visual diagram. Select a node below the graph, then choose **Duplicate**, **Filter columns**, or **Transform**. Duplicate asks only for the number of copies; Filter columns chooses a subset; Transform adds one configured transformation. Nodes receive automatic names, with **Rename** available afterward. **Delete** removes the node and all downstream nodes, including dependent merges. **Select as final node** chooses the pipeline output, marked gold. If deleted, the output resets to all predictors. Branches can be copied, filtered, or transformed again. **Merge branches** concatenates columns in the selected parent order, aligns rows, and prefixes output column names with branch IDs. It does not join different datasets or change rows.
-
-Supported operations:
-
-- Simple imputation (mean, median, most frequent, constant), KNN imputation, and missing indicators.
-- Standard, min–max, max-absolute, and robust scaling; row normalization.
-- One-hot and ordinal categorical encoding; explicit numeric/text conversion.
-- Polynomial and interaction features; spline basis functions; power and quantile transforms.
-- Multiplication, division, signed log, log1p, square, square root, reciprocal, sine, cosine, and absolute-value features.
-- Binning, threshold binarization, variance filtering, training-quantile clipping, PCA, RBF features, and Nyström basis features.
-
-Invalid mathematical domains and division by zero produce missing values; add an imputation node downstream if needed. Learned operations fit only on their evaluation training rows. The graph rejects cycles and incompatible schemas. Limits are 40 nodes, 2,000 output features per node, and bounded intermediate cell counts to prevent excessive expansion.
-
-Select the desired node, choose **Select as final node**, click **Use as final node**, then **Generate scikit-learn pipeline**. This creates an unfitted `sklearn.pipeline.Pipeline` containing the cloneable `ml_lab.graph.GraphTransformer`, applies the definition to future training runs, and separately fits a training-only preview. Each CV/search fit creates fresh learned transformers. The saved preview is never reused to fit a candidate model. Download the generated `.skops` object or graph JSON; both are also included in project snapshots. Filtering automatically inspects the selected node’s output schema using training rows, so generated feature names are available for selection.
-
-The graph uses actual sklearn transformers. See the [preprocessing reference](https://scikit-learn.org/stable/api/sklearn.preprocessing.html) for the underlying operations.
+Preprocessing opens directly in the feature editor. If a project used Quick settings or Graph builder, its applied pipeline remains active until you apply a replacement. Earlier experiments retain their original configurations.
 
 ## Evaluation and hyperparameter tuning
 

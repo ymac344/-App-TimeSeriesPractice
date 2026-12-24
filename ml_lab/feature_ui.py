@@ -263,7 +263,10 @@ def feature_editor(study, save_project, go_stage):
     train = study["data"].iloc[study["train"]]
     cfg = default_config(study)
     cfg.update(numeric=[], categorical=[], graph=None, feature_rules={}, formulas=[])
-    if not saved and (applied.get("graph") is None or applied["graph"]["nodes"]):
+    legacy = "feature_rules" not in applied and "pipeline" in state.completed_steps
+    if legacy and locked:
+        st.info("This study uses an older pipeline. The feature settings below do not represent its saved transformations.")
+    elif legacy:
         st.info("An existing pipeline is active. The rows below are a new draft. Apply them only if you want to replace that pipeline.")
     st.caption("Check the features to include. Hover over Histogram for training data. Missing counts show training, validation (Val) and test rows separately.")
     st.caption("Pearson r uses complete training pairs only. Hover for details. A dash means correlation is unavailable.")
@@ -391,9 +394,9 @@ def feature_editor(study, save_project, go_stage):
             save_project(message)
             changed = False
             st.success(f"Pipeline applied with {preview.shape[1]} output features.")
-    if changed:
+    if changed and not locked:
         st.caption("Apply these settings to replace the current pipeline. Earlier experiments keep their original settings.")
-    elif "cfg_feature_preview" in state:
+    elif not changed and "cfg_feature_preview" in state:
         if lag_scores and "cfg_lag_preview" in state:
             with lag_placeholder.container():
                 st.success("Time and matching columns uniquely identify all retained rows.")
@@ -413,5 +416,7 @@ def feature_editor(study, save_project, go_stage):
             st.warning("Some models require complete inputs. Missing values remain in " + ", ".join(state.cfg_unfilled))
         st.caption("Transformed training rows · first 12")
         dataframe(state.cfg_feature_preview, hide_index=True, width="stretch")
-    if st.button("Continue to model training", disabled="pipeline" not in state.completed_steps or (changed and not locked)):
+    if st.button("Continue to model training", disabled="pipeline" not in state.completed_steps or
+                 (changed and not locked and not legacy),
+                 help="Continue with the currently applied pipeline. Unapplied edits remain drafts."):
         go_stage(3)
