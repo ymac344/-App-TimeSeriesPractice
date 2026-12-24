@@ -7,7 +7,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from branding import BANNER, STYLES, NAVY, BLUE
-from forecasting import MODELS, Settings, backtest, forecast, prepare, scores
+from forecasting import MODELS, Settings, backtest, forecast, future_dates, prepare, scores
 
 ROOT = Path(__file__).parent
 st.set_page_config(page_title="TimeSeriesPractice", page_icon="📈", layout="wide")
@@ -38,7 +38,7 @@ with st.sidebar:
     source = st.radio("Data source", ["Daily demand", "Upload CSV or Excel"])
     if source == "Daily demand":
         data = pd.read_csv(ROOT / "data/daily_demand.csv")
-        st.caption("365 simulated days of unit sales. Only the selected target and dates enter the model.")
+        st.caption("365 simulated days of unit sales. Try ARIMAX with the planned promotion flag.")
         st.download_button("Download example", data.to_csv(index=False), "daily_demand.csv")
     else:
         file = st.file_uploader("One row per timestamp", type=["csv", "xlsx"])
@@ -87,6 +87,18 @@ with st.expander("Inspect trend and seasonality"):
 
 st.subheader("Compare forecasts")
 selected = st.multiselect("Models", list(MODELS), default=["Seasonal naive", "Holt-Winters", "ARIMA", "Prophet"])
+x = None
+if "ARIMAX" in selected:
+    available = [c for c in data.select_dtypes(include="number") if c not in (date, target)]
+    st.caption("Use only predictors available at each forecast origin, such as a planned promotion. Realized future values can make a backtest misleading.")
+    predictors = st.multiselect("ARIMAX predictors", available,
+                                default=["promotion"] if source == "Daily demand" and "promotion" in available else [])
+    if predictors:
+        x = data[predictors].copy()
+        x.index = pd.DatetimeIndex(pd.to_datetime(data[date], utc=True)).tz_localize(None)
+        x = x.sort_index()
+    else:
+        st.info("ARIMAX needs a numeric column in addition to the date and target. Other models can run without it.")
 with st.expander("Model settings and explanations"):
     for name in selected:
         st.markdown(f"**{name}** · {MODELS[name]}")
@@ -94,14 +106,14 @@ with st.expander("Model settings and explanations"):
         return tuple(col.number_input(label, 0, maximum, value)
                      for col, label, value, maximum in zip(st.columns(3), labels, defaults, (4, 2, 4)))
 
-    st.markdown("**ARIMA and SARIMA**")
+    st.markdown("**ARIMA, ARIMAX and SARIMA**")
     regular = order(["Autoregression (p)", "Differences (d)", "Moving average (q)"], (1, 1, 1))
     seasonal = order(["Seasonal AR (P)", "Seasonal differences (D)", "Seasonal MA (Q)"], (1, 0, 0))
     flexibility = st.select_slider("Prophet trend flexibility", [0.001, 0.01, 0.05, 0.1, 0.5], 0.05)
     damped = st.checkbox("Dampen the Holt and Holt-Winters trends")
-    window = st.number_input("Moving average window and ML lag count", 1, len(training)-1, min(season, len(training)-1))
+    window = st.number_input("Moving average window", 1, len(training)-1, min(season, len(training)-1))
 cfg = Settings(season, window, regular, seasonal, flexibility, damped)
-signature = (y.to_csv(), target, horizon, folds, cfg, tuple(selected))
+signature = (y.to_csv(), None if x is None else x.to_csv(), target, horizon, folds, cfg, tuple(selected))
 if state.get("signature") != signature:
     state.signature = signature
     state.runs = {}
@@ -115,7 +127,7 @@ if st.button("Run backtest", type="primary", disabled=not selected):
         with st.spinner(f"Backtesting {name}…"), warnings.catch_warnings(record=True) as notes:
             warnings.simplefilter("ignore", pd.errors.Pandas4Warning)
             try:
-                state.runs[name] = backtest(y, horizon, folds, name, cfg)
+                state.runs[name] = backtest(y, horizon, folds, name, cfg, x)
             except Exception as exc:
                 state.issues.append(f"{name} failed. {exc}")
             state.issues.extend(dict.fromkeys(f"{name} · {note.message}" for note in notes))
@@ -139,7 +151,7 @@ if state.final is None:
     st.caption("Choose once using validation. The final test estimates accuracy on unseen dates.")
     if st.button("Reveal final test", type="primary"):
         try:
-            state.final = forecast(y.iloc[:-horizon], horizon, chosen, cfg)
+            state.final = forecast(y.iloc[:-horizon], horizon, chosen, cfg, x)
         except Exception as exc:
             st.error(f"Final fit failed. {exc}")
             st.stop()
@@ -154,9 +166,21 @@ download("Download test results", pd.DataFrame({"Observed": y.loc[test.index], t
          "Error": test - y.loc[test.index]}), "test.csv")
 steps = st.number_input("Future periods", 1, 365, horizon)
 st.caption(f"{test.name} will refit on all {len(y)} observations, including the final test.")
+scenario = None
+if test.name == "ARIMAX":
+    st.markdown("**Future predictor values**")
+    example = source == "Daily demand"
+    st.caption("Edit the promotion plan below. Zero means no promotion." if example else
+               "Enter or paste one row of known predictor values per future date.")
+    plan = pd.DataFrame(0.0 if example else float("nan"), index=future_dates(y, steps), columns=x.columns)
+    edited = st.data_editor(plan, disabled=["_index"], width="stretch")
+    scenario = pd.concat([x, edited])
+    if state.get("plan") != edited.to_csv():
+        state.future = None
+        state.plan = edited.to_csv()
 if st.button("Forecast future periods", type="primary"):
     try:
-        state.future = forecast(y, steps, test.name, cfg)
+        state.future = forecast(y, steps, test.name, cfg, scenario)
     except Exception as exc:
         st.error(f"Forecast failed. {exc}")
         st.stop()

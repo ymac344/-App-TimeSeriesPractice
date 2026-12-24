@@ -2,7 +2,7 @@
 
 ## Daily demand
 
-`daily_demand.csv` contains 365 simulated days in 2025. Units combine a rising trend, day-of-week effects, three-day promotional lifts and random noise. The promotion flag is provided for interpretation. The default forecasts use only date and units.
+`daily_demand.csv` contains 365 simulated days in 2025. Units combine a rising trend, day-of-week effects, three-day promotional lifts and random noise. The promotion flag represents a plan known in advance for ARIMAX. The default forecasts use only date and units.
 
 ## Scikit-learn bundled datasets
 
