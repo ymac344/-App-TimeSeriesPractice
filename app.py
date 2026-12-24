@@ -85,6 +85,8 @@ def clear_study(study,label):
         if k.startswith(('cfg_','run_','compare_','_inspection_','test_','pred_','artifact_','eda_','missing_','graph_','generated_')):del S[k]
 
 with st.sidebar:
+    st.image(ROOT / 'static' / 'urochester-simon-white.svg', width=224,
+             alt='University of Rochester, Simon Business School')
     st.markdown('### ML Workflow Practice',help='Complete each step to reveal the next one. ✓ means complete. ↻ means review after a change.')
     workflow_labels={label:label+(' ↻' if key in review else ' ✓' if key in S.completed_steps else '') for key,label in WORKFLOW}
     stage=st.radio('Modeling workflow',available,format_func=workflow_labels.__getitem__,key='stage',label_visibility='collapsed',help=None)

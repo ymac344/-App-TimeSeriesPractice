@@ -4,6 +4,8 @@ A hands-on machine learning studio for students and instructors. Upload a CSV or
 
 The interface draws on the University of Rochester [color system](https://brand.rochester.edu/visual-identity/color-system/) and [typography guidance](https://brand.rochester.edu/visual-identity/typography/). ModelPractice uses an original header illustration and serves [Inter](https://github.com/rsms/inter) locally under the [SIL Open Font License](static/Inter-LICENSE.txt).
 
+The sidebar uses the white University of Rochester and Simon Business School logo from the [school’s website](https://simon.rochester.edu/). The MIT License does not cover the university logo.
+
 ## License
 
 ModelPractice was developed for OMG411 Supply Chain Analytics at the University of Rochester’s Simon Business School. The [MIT License](LICENSE) covers the original software and documentation, including the preprocessing code distributed in project ZIPs. It permits commercial use. Uploaded datasets and third-party components retain their own terms.
