@@ -11,7 +11,7 @@ from ml_lab.engine import default_config, final_fit, split_study
 from ml_lab.prediction_ui import comparison_chart
 from ml_lab.search import train_search
 
-APP = Path(__file__).resolve().parents[1] / "app.py"
+APP = Path(__file__).resolve().parents[1] / "explanatory_app.py"
 
 
 def frozen_example(task):

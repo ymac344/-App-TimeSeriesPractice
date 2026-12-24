@@ -1,6 +1,6 @@
 from pathlib import Path
 from streamlit.testing.v1 import AppTest
-APP=Path(__file__).resolve().parents[1]/'app.py'
+APP=Path(__file__).resolve().parents[1]/'explanatory_app.py'
 
 def click(at,label):
     if label=='Create study' and not any(b.label==label for b in at.button):

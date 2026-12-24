@@ -57,7 +57,7 @@ def test_fitted_pipeline_round_trip():
 def test_data_entry_widgets_have_help():
     root = Path(__file__).resolve().parents[1]
     widgets = set("radio checkbox selectbox text_input text_area multiselect number_input file_uploader slider select_slider toggle pills date_input data_editor".split())
-    for file in [root/"app.py", root/"serve_model.py", root/"ml_lab/monitoring.py", *(root/"ml_lab").glob("*ui.py")]:
+    for file in [root/"explanatory_app.py", root/"serve_model.py", root/"ml_lab/monitoring.py", *(root/"ml_lab").glob("*ui.py")]:
         for call in ast.walk(ast.parse(file.read_text())):
             if isinstance(call, ast.Call) and getattr(call.func, "attr", "") in widgets:
                 assert any(k.arg == "help" for k in call.keywords), (file, call.lineno)

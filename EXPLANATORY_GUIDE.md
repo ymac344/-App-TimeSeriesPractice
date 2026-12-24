@@ -16,7 +16,7 @@ The main workflow uses project persistence and CSV predictions; the sidebar offe
 
 Choose **Create new project** or **Load project**. To resume from a different browser session, select the complete exported ZIP. **Project details** retains the active name and description. **Reset and start a new project** clears the active workspace. Save a ZIP first. A project contains its imported dataset, split/evaluation plan, missing-value rules, graph drafts, generated sklearn pipelines, fitted previews, EDA results, model searches, and final model. Meaningful actions save new workflow snapshots automatically; **Save workflow now** creates a manual snapshot. A green ✓ confirms the save and an amber ↻ indicates changes since the last manual save or ZIP download. Sidebar times use EST (UTC−05:00) year-round. Switching screens saves edited settings as drafts. Apply a pipeline or create a study explicitly to use those changes. Final-test consent resets when you leave that screen. On Streamlit Community Cloud, drafts share the temporary lifetime of the session.
 
-For persistent single-user storage, launch with `./run_local.sh` or set `ML_LAB_PROJECTS_DIR` to a private directory. The launcher defaults to `projects/` beside `app.py`, excluded from Git. Direct Streamlit launches default to temporary storage. The repository shows the selected project's full folder path.
+For persistent single-user storage, launch with `./run_explanatory.sh` or set `ML_LAB_PROJECTS_DIR` to a private directory. The launcher defaults to `projects/` beside `explanatory_app.py`, excluded from Git. Direct Streamlit launches default to temporary storage. The repository shows the selected project's full folder path.
 
 ```text
 projects/

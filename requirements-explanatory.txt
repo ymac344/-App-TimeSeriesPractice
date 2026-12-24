@@ -1,0 +1,13 @@
+# Tested on Python 3.14.4; Python 3.12+ required by this dependency set.
+streamlit==1.69.0
+scikit-learn==1.9.1
+pandas==3.1.0
+numpy==2.5.4
+scipy==1.18.1
+plotly==7.1.0
+skops==0.16.0
+openpyxl==3.1.5
+umap-learn==0.6.0
+kaleido==1.2.0
+Pillow>=11
+shap==0.54.1

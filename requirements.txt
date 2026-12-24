@@ -5,9 +5,7 @@ pandas==3.1.0
 numpy==2.5.4
 scipy==1.18.1
 plotly==7.1.0
-skops==0.16.0
 openpyxl==3.1.5
-umap-learn==0.6.0
-kaleido==1.2.0
 Pillow>=11
-shap==0.54.1
+prophet==1.6.0
+statsmodels==0.15.0

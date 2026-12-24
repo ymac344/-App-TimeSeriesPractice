@@ -1,5 +1,9 @@
 # Datasets
 
+## Daily demand
+
+`daily_demand.csv` contains 365 simulated days in 2025. Units combine a rising trend, day-of-week effects, three-day promotional lifts and random noise. The promotion flag is provided for interpretation. The default forecasts use only date and units.
+
 ## Scikit-learn bundled datasets
 
 These CSVs contain the six datasets bundled with scikit-learn. Original feature names, numeric class codes, row order, and values are preserved, with no CSV index column, sampling, or feature removal.
