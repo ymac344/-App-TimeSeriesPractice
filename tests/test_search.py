@@ -21,7 +21,10 @@ def test_search_respects_evaluation_and_untouched_test(evaluation,strategy,searc
     if evaluation=='Cross-validation':
         assert not len(study['val'])
         if strategy=='Sequential':
-            for a,b in cv_splits(study,3):assert max(a)<min(b)
+            for a,b in cv_splits(study,3):
+                assert len(a)==64 and len(b)==32
+                assert not set(a).intersection(b)
+                assert a.max()>b.min()
     cfg=default_config(study)
     run=train_search(study,cfg,'Linear / logistic',{'alpha':[.1,1.,10.]},search,2)
     assert run['search_candidates']==(3 if search=='Grid search' else 2)
@@ -96,4 +99,25 @@ def test_sequential_mixed_sort_with_dates_ties_and_missing(evaluation):
         for fit,score in cv_splits(study,3):
             np.testing.assert_array_equal(study['train'][fit],expected[fit])
             np.testing.assert_array_equal(study['train'][score],expected[score])
-            assert fit.max()<score.min()
+            assert fit.max()>score.min()
+
+
+def test_sequential_classification_shuffles_only_development_rows():
+    frame = pd.DataFrame({"period": np.arange(120)[::-1], "target": ["a", "b"] * 60})
+    study = split_study(frame, "target", "Classification", evaluation="Cross-validation",
+                        split_strategy="Sequential", folds=3, repeats=2,
+                        sort_order=[{"column": "period", "ascending": True}])
+    assert study["evaluation_repeats"] == 2
+    assert list(frame.iloc[study["test"]].period) == list(range(96, 120))
+    splits = cv_splits(study, 3, 2)
+    assert len(splits) == 6
+    for start in (0, 3):
+        scored = []
+        for fit, score in splits[start:start + 3]:
+            ids = study["train"][score]
+            assert not np.intersect1d(ids, study["test"]).size
+            assert frame.iloc[ids].target.value_counts().tolist() == [16, 16]
+            assert len(fit) == 64
+            scored.extend(ids)
+        assert sorted(scored) == sorted(study["train"])
+    assert not np.array_equal(splits[0][1], splits[3][1])

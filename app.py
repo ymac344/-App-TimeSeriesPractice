@@ -167,7 +167,7 @@ def remove_target_from_sort():
 
 
 def sequential_controls(columns, target):
-    st.markdown('**Sequential order**', help='Training takes the first rows in this order. Validation follows when enabled, and the final test takes the last rows. Cross-validation uses expanding training windows.')
+    st.markdown('**Sequential order**', help='Training takes the first rows in this order. Validation follows when enabled, and the final test takes the last rows. Cross-validation shuffles the non-test rows into folds.')
     selected = st.multiselect(
         'Sort columns', [c for c in columns if c != target], key='split_sort_columns',
         placeholder='Keep uploaded row order',
@@ -205,16 +205,18 @@ def split_page():
     label=source
     st.header('2 · Split & evaluation')
     st.caption('Choose how models will be evaluated and tuned. A separate final test is reserved in both approaches.')
-    evaluation=st.radio('Evaluation approach',['Validation set','Cross-validation'],horizontal=True,key='split_evaluation',help='Validation uses one fixed split. Cross-validation rotates the scoring fold and averages the results.')
     strategy=st.radio('Row split strategy',['Random','Sequential'],horizontal=True,key='split_strategy',help='Random shuffles rows. Sequential splits rows in the order you choose below.')
+    evaluation=st.radio('Evaluation approach',['Validation set','Cross-validation'],horizontal=True,key='split_evaluation',help='Validation reserves a fixed percentage of rows. Cross-validation divides all non-test rows into shuffled folds and averages their scores.')
     if S.study:st.info('Creating a new study clears active experiments. Prior workflows remain in the project repository. A previously viewed test set is not unseen again.')
     with st.container(border=True):
         cols=list(df.columns)
         target=st.selectbox('Target column',cols,index=len(cols)-1,key='split_target',on_change=remove_target_from_sort,help='Choose the outcome you want the model to predict.')
         task=st.selectbox('Prediction task',['Regression','Classification'],index=0,key='split_task',help='Regression predicts a quantity. Classification predicts a category, including numeric class codes.')
         sort_order = sequential_controls(cols, target) if strategy=='Sequential' else []
-        group=st.selectbox('Group identifier (optional, random splits only)',[None]+cols,format_func=lambda c:'None' if c is None else c,disabled=strategy=='Sequential',key='split_group',help='Keep all rows for each entity together so the same entity cannot appear on both sides of a split.')
-        a,b,c=st.columns(3)
+        if evaluation=='Validation set':
+            a,b,c=st.columns(3)
+        else:
+            b,c=st.columns(2)
         val=a.slider('Validation %',10,30,20,5,key='split_val',help='Percentage of rows reserved for comparing models before the final test.') if evaluation=='Validation set' else 0
         test=b.slider('Final test %',10,30,20,5,key='split_test',help='Percentage of rows set aside for one evaluation after model selection.')
         seed=c.number_input('Random seed',0,999999,42,key='split_seed',help='Reuse the same seed and data to reproduce random splits.')
@@ -222,14 +224,19 @@ def split_page():
         if evaluation=='Cross-validation':
             a,b=st.columns(2)
             folds=a.selectbox('Cross-validation folds',[3,5,10],index=1,key='split_folds',help='Number of partitions used to evaluate each candidate. More folds require more model fits.')
-            repeats=b.selectbox('Cross-validation repeats',[1,2,3],disabled=strategy=='Sequential',key='split_repeats',help='Repeat the fold assignments with different random splits to check stability.')
-            st.caption('Classification random folds are stratified. Entity groups remain separate in grouped folds. Sequential folds always fit earlier rows and score later rows; repeats are not used for grouped or sequential folds.')
+            repeats=b.selectbox('Cross-validation repeats',[1,2,3],key='split_repeats',help='Repeat the fold assignments with different random splits to check stability.')
+            st.caption(f'{100-test}% for cross-validation · {test}% for final testing. Folds are shuffled within the non-test rows. Classification folds preserve class proportions.')
+            if strategy=='Sequential':
+                st.caption('Only the final test follows the selected order. For time-based validation, choose Validation set.')
+        else:
+            st.caption(f'{100-val-test}% training · {val}% validation · {test}% final test')
         dedup=st.checkbox('Remove exact duplicate rows before splitting',value=False,key='split_dedup',help='Keep only the first occurrence of each identical row before splitting.')
         st.caption('Rows without target labels are excluded. Preprocessing is fitted only within each training partition. In cross-validation mode, all non-test rows form the development sample; there is no separate validation partition.')
         submit=st.button('Create study',type='primary')
     if submit:
         try:
-            study=split_study(df,target,task,test/100,val/100,int(seed),group if strategy=='Random' else None,dedup,evaluation,strategy,folds,repeats,sort_order=sort_order)
+            study=split_study(df,target,task,test/100,val/100,int(seed),deduplicate=dedup,
+                              evaluation=evaluation,split_strategy=strategy,folds=folds,repeats=repeats,sort_order=sort_order)
             if evaluation=='Cross-validation':cv_splits(study,folds,study['evaluation_repeats'])
             clear_study(study,label);S.source_data=df.copy();go_stage(1,'Study created')
         except (ValueError,TypeError) as error:st.error('Could not create study: '+str(error))
@@ -317,7 +324,7 @@ def missing_values_panel(study):
         current=rules.get('all',[]) if scope is None else rules.get('columns',{}).get(scope,[])
         with st.container(border=True):
             text=st.text_area('Missing-value markers (one per line)',value='\n'.join(current),key='missing_editor_'+repr(scope),placeholder='-999\nunknown\n?',disabled=locked,help='Enter one value per line to treat as missing, such as -999. Clear the field to remove these rules.')
-            st.caption('Applying changes clears experiments, loaded models, and cached EDA results. Existing partition membership is preserved. Rows whose target becomes missing are removed; group identifiers must remain complete. Clear this field and apply to remove the rules for this scope.')
+            st.caption('Applying changes clears experiments, loaded models, and cached EDA results. Existing partition membership is preserved. Rows whose target becomes missing are removed. Clear this field and apply to remove the rules for this scope.')
             submit=st.button('Apply missing-value markers',disabled=locked)
         if locked:st.info('Missing-value rules are frozen after final test evaluation. Create a new study to change them.')
         proposed=copy.deepcopy(rules)
@@ -397,7 +404,7 @@ def explore_page():
                 averages=values.groupby(target,observed=True,sort=True)[predictors].mean().T
                 averages.index.name='Feature'
                 dataframe(averages,width='stretch',key='eda_class_averages')
-                st.caption('Training rows only. Rows are numeric features; columns are target classes. Missing and nonfinite values are excluded separately for each feature. A blank cell means no valid values are available. Categorical features and the group identifier are excluded.')
+                st.caption('Training rows only. Rows are numeric features; columns are target classes. Missing and nonfinite values are excluded separately for each feature. A blank cell means no valid values are available. Categorical features are excluded.')
             else:st.info('Class averages require at least one numeric predictor.')
         st.subheader('Feature pairs colored by target')
         if len(predictors)>=2:
@@ -409,7 +416,7 @@ def explore_page():
             st.caption(f"Training rows only. Color shows {target}. {dropped} rows omitted because either feature is missing or nonfinite.")
             if study['task']=='Classification':
                 with st.expander('Find pairs with stronger class separation'):
-                    st.caption('Ranks all numeric predictor pairs by class-balanced separation of class centers relative to within-class spread, after standardizing both axes. Higher scores indicate stronger separation of centers, not predictive accuracy. Nonlinear separation may be missed. Only training rows are used; the target and group ID are excluded.')
+                    st.caption('Ranks all numeric predictor pairs by class-balanced separation of class centers relative to within-class spread, after standardizing both axes. Higher scores indicate stronger separation of centers, not predictive accuracy. Nonlinear separation may be missed. Only training rows are used; the target is excluded.')
                     if st.button('Suggest feature pairs',key='eda_rank_button'):
                         with st.spinner('Comparing feature pairs on training rows…'):
                             S.eda_pair_ranking=rank_class_pairs(study)
@@ -427,7 +434,7 @@ def explore_page():
                             plot(fig,width='stretch',key='eda_pair_suggested')
                             st.caption(f'{dropped} training rows omitted for missing or nonfinite feature values. Pairs can use different rows; review Rows used when comparing scores.')
         else:
-            st.info('Feature-pair scatter plots need at least two numeric predictors, excluding the target and group identifier.')
+            st.info('Feature-pair scatter plots need at least two numeric predictors, excluding the target.')
         nums=list(df.select_dtypes(include='number').columns)
         if len(nums)>=2:
             with st.expander('Numeric correlation matrix'):

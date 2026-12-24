@@ -131,6 +131,7 @@ def train_search(study,cfg,name,grid,method='Grid search',n_iter=10,sampling=Non
     return dict(name=name,params={**fixed_params,**{k.removeprefix('model__'):v for k,v in best_params.items()}},
                 model_parameters=model.named_steps['model'].get_params(),config=copy.deepcopy(cfg),pipeline=model,
                 train_metrics=metrics(model,train,train[target],task),val_metrics=validation,
+                fold_sizes=[(len(a),len(b)) for a,b in splits],
                 cv_scores=[float(results[f'split{i}_test_score'][best]*sign) for i in range(len(splits))],
                 cv_metric='MAE' if task=='Regression' else 'Balanced accuracy',folds=folds,repeats=repeats,
                 evaluation=mode,search_method=method,search_results=records,search_candidates=count,

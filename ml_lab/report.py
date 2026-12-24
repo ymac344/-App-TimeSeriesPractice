@@ -123,7 +123,6 @@ def report(project, state, settings, raw, processed, images, activity):
                     "evaluation",
                     "split_strategy",
                     "seed",
-                    "group",
                     "evaluation_folds",
                     "evaluation_repeats",
                     "dropped_target",
@@ -131,6 +130,8 @@ def report(project, state, settings, raw, processed, images, activity):
                 )
             }
         )
+        if study.get("group"):
+            details["Group"] = study["group"]
         if study.get("split_strategy") == "Sequential":
             details["Sort order"] = " → ".join(
                 item["column"] + (" (increasing)" if item["ascending"] else " (decreasing)")

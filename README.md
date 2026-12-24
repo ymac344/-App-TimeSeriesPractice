@@ -71,7 +71,7 @@ Selecting a changed dataset saves the prior workflow, clears the active study an
 
 ## Build a pipeline by feature
 
-Predictors start checked. Uncheck a name to exclude that input. The target is checked and locked as the outcome, and both the target and optional group ID are kept out of predictors. Hover over **Histogram** for a training-only distribution. Missing counts appear separately for training, validation and test rows. Cross-validation uses folds of the training set instead of a separate validation set.
+Predictors start checked. Uncheck a name to exclude that input. The target is checked and locked as the outcome, and is excluded from predictors. Hover over **Histogram** for a training-only distribution. Missing counts appear separately for training, validation and test rows. Cross-validation uses folds of the training set instead of a separate validation set.
 
 The score beside **Histogram** uses complete training pairs before imputation. Hover for the sample size and encoding. Pearson’s r shows signed correlation for numbers, dates and binary values, including a two-class target. A dash appears for nominal categories, multiclass outcomes and columns without enough variation. Applied custom formulas show scores after processing.
 
@@ -90,7 +90,7 @@ For example, with the simulated shipment data, enter `\frac{[weight_kg]}{[pallet
 
 This section appears only for a **Sequential** row split. Choose the time column first in **Sort columns** and use increasing order for chronological splits.
 
-Choose a date or numeric period under **Temporal feature** and select one or more identifiers under **Match observations by**. For example, select SKU and store if the same SKU appears at multiple stores. Leave the matching list empty only when there is one row per period. Each combination of time and IDs must be complete and unique after row exclusions. Duplicate combinations block application. The group ID from the split screen may serve as a matching key without becoming a predictor.
+Choose a date or numeric period under **Temporal feature** and select one or more identifiers under **Match observations by**. For example, select SKU and store if the same SKU appears at multiple stores. Leave the matching list empty only when there is one row per period. Each combination of time and IDs must be complete and unique after row exclusions. Duplicate combinations block application.
 
 Check a source such as `price` and set **Periods back** to 2 to add `price_lag_2`. Each selected source adds one lag. Uncheck its main feature box to omit its current value from the model. The temporal and ID fields can also be used solely for matching. Keep these fields and the lag source in prediction uploads. Targets cannot serve as lag sources.
 
@@ -127,7 +127,7 @@ The graph uses actual sklearn transformers. See the [preprocessing reference](ht
 
 **Validation set:** defaults to 60% training, 20% validation, and 20% final test. Every candidate is fitted only on training rows and scored on the fixed validation partition. The selected candidate is refitted on training plus validation only when committing to the final test.
 
-**Cross-validation:** defaults to 80% development rows and 20% final test, with no separate validation partition. Choose 3, 5, or 10 folds. Random classification folds are stratified; random regression uses shuffled K-fold; grouped data uses GroupKFold. Repeats are available for random ungrouped folds. Sequential evaluation reserves the last rows for testing. CV uses expanding training windows followed by later scoring windows. Grouping and sequential splitting cannot be combined. This does not create lag features or a forecasting model automatically.
+**Cross-validation** reserves 20% for final testing by default. Sequential splitting takes the final test from the end of the selected order. Random splitting samples the test rows randomly. Both shuffle the remaining rows into 3, 5 or 10 folds and allow 1–3 repeats. Classification folds are stratified. For time-ordered validation, select **Sequential** and **Validation set**. Shuffled folds can train on later rows than those they score.
 
 Model cards cover baseline, Ridge/logistic regression, decision trees, random forests, gradient boosting, nearest neighbors, support vector machines, and multilayer perceptrons (MLP). Each predictive model exposes 3–5 common hyperparameters; the baseline has one meaningful strategy setting. Newly selected cards expose all their suggested parameters. Grid inputs start with singleton lists containing this app’s actual estimator defaults. Edit `[100]` to `[50, 100, 200]` to try three values. Unselected parameters retain their fixed defaults.
 
@@ -157,7 +157,7 @@ Lagged models use prepared inputs for both explanations to preserve time and ID 
 - `data/data_dictionary.csv`: field availability and meaning.
 - `ml_lab/demo.py`: transparent, reproducible generator. This is simulated data, not empirical evidence about actual carriers. The shifted batch is an illustration of changing inputs, not a calibrated drift benchmark.
 
-Predictor defaults follow imported column types and exclude only the chosen target and group column. No domain-specific column names are selected or excluded automatically. Review the pipeline and remove identifiers, other outcomes, and measurements unavailable at prediction time. You may change numeric/categorical roles before training. Training-only EDA and fitted preprocessing prevent procedural leakage; domain judgment remains necessary.
+Predictor defaults follow imported column types and exclude only the chosen target. No domain-specific column names are selected or excluded automatically. Review the pipeline and remove identifiers, other outcomes, and measurements unavailable at prediction time. You may change numeric/categorical roles before training. Training-only EDA and fitted preprocessing prevent procedural leakage; domain judgment remains necessary.
 
 ## Custom missing-value markers
 
@@ -165,7 +165,7 @@ In **Explore → Summary statistics → Data quality → Custom missing-value ma
 
 Rules update statistics, plots, embeddings, and training data. They are saved with model preprocessing and used for future predictions and drift monitoring. Numeric imputers and category imputers still learn their replacement values inside training folds. Clear the marker field and apply to remove rules for that scope. Removing rules restores values from the original imported study; it cannot recover values already parsed as missing during CSV/Excel import.
 
-Changes clear existing experiments, loaded models, batch results, and cached EDA views. Row assignments remain in their original training/validation/test partitions. Rows with newly missing targets are removed without reshuffling; changes are rejected if too few labeled rows or incomplete class coverage remain. Group identifiers must remain complete. The study is not deduplicated again after replacement. Rules cannot change after the final test has been revealed.
+Changes clear existing experiments, loaded models, batch results, and cached EDA views. Row assignments remain in their original training/validation/test partitions. Rows with newly missing targets are removed without reshuffling; changes are rejected if too few labeled rows or incomplete class coverage remain. The study is not deduplicated again after replacement. Rules cannot change after the final test has been revealed.
 
 ## EDA feature pairs and embeddings
 
@@ -179,7 +179,7 @@ Under **Explore → Dimensionality reduction**, select numeric predictors and on
 - **t-SNE:** perplexity, learning rate (including automatic), iterations, early exaggeration, initialization, and distance metric.
 - **UMAP:** neighbors, minimum distance, spread, distance metric, epochs (including automatic), and learning rate.
 
-All methods produce two coordinates colored by the target. Select standardization, random seed, and maximum plotted rows (default 1,000, capped at 2,000). Larger training partitions use a reproducible random sample without consulting target labels. Empty/constant selected predictors are omitted; missing and nonfinite feature values are filled with sample medians. Preprocessing and embeddings are fitted only on the displayed training sample. The target and group identifier cannot be embedding inputs, and no validation/test rows are used.
+All methods produce two coordinates colored by the target. Select standardization, random seed, and maximum plotted rows (default 1,000, capped at 2,000). Larger training partitions use a reproducible random sample without consulting target labels. Empty/constant selected predictors are omitted; missing and nonfinite feature values are filled with sample medians. Preprocessing and embeddings are fitted only on the displayed training sample. The target cannot be an embedding input, and no validation/test rows are used.
 
 Click **Compute embedding** to apply settings. Results persist when switching methods; each new study clears them. Download coordinates with the target and study row IDs. These views do not add transformations to the modeling pipeline. Nonlinear axes have no original units, and apparent clusters or distances can change with settings. Visual separation is not evidence of predictive accuracy on new data.
 
@@ -187,7 +187,7 @@ UMAP requires the `umap-learn` dependency in `requirements.txt`. Its first run c
 
 ## Evaluation and reproducibility
 
-The default seed is 42. Selection metrics are MAE for regression and balanced accuracy for classification. Fold SD is descriptive variability, not a confidence interval. Classification uses the estimator's default prediction rule; there is no threshold optimizer. Requested group split fractions refer to groups, not exact row fractions.
+The default seed is 42. Selection metrics are MAE for regression and balanced accuracy for classification. Fold SD is descriptive variability, not a confidence interval. Classification uses the estimator's default prediction rule; there is no threshold optimizer.
 
 When enabled, imputation, clipping thresholds, scaling and categorical encoding are learned only from the fitting rows of each evaluation split. After selecting a model, all fitted steps are retrained on development data (training + validation), with test excluded. Resetting a study does not restore the scientific independence of a test previously examined. Exported split IDs refer to zero-based row positions after label removal and optional exact deduplication.
 

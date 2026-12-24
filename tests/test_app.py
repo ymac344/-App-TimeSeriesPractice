@@ -291,8 +291,13 @@ def test_training_cards_random_search_and_sequential_cv():
     from ml_lab.sample import sample_data
     frame=sample_data(120).drop(columns='category')
     at=uploaded_app(frame)
+    labels=[r.label for r in at.radio]
+    assert labels.index('Row split strategy') < labels.index('Evaluation approach')
+    assert not any('Group identifier' in s.label for s in at.selectbox)
     next(r for r in at.radio if r.label=='Evaluation approach').set_value('Cross-validation').run()
     next(r for r in at.radio if r.label=='Row split strategy').set_value('Sequential').run()
+    assert not at.selectbox(key='split_repeats').disabled
+    at.selectbox(key='split_repeats').set_value(2)
     next(s for s in at.selectbox if s.label=='Cross-validation folds').set_value(3)
     click(at,'Create study')
     assert not len(at.session_state['study']['val'])
@@ -309,7 +314,8 @@ def test_training_cards_random_search_and_sequential_cv():
     click(at,'Train selected models')
     run=at.session_state['runs'][0]
     assert run['evaluation']=='Cross-validation' and run['search_candidates']==2
-    assert len(run['cv_scores'])==3 and not run['val_metrics']
+    assert len(run['cv_scores'])==6 and not run['val_metrics']
+    assert run['fold_sizes']==[(64,32)]*6
     stage(at,4)
     assert any('Training diagnostics' in h.value for h in at.subheader)
     assert not any("permutation importance" in b.label for b in at.button)
@@ -324,7 +330,7 @@ def test_training_cards_random_search_and_sequential_cv():
     assert at.session_state['final']['reasoning']==''
     comparison=at.dataframe[0].value.set_index('Metric')
     from math import isclose
-    assert isclose(comparison.loc['MAE','Cross-validation mean'],sum(run['cv_scores'])/3)
+    assert isclose(comparison.loc['MAE','Cross-validation mean'],sum(run['cv_scores'])/6)
     assert comparison['Cross-validation mean'].count()==1
     assert comparison.loc['MAE','Final test']==at.session_state['final']['metrics']['MAE']
 

@@ -66,7 +66,7 @@ def training_page(study,save_project,go_stage):
     metric='MAE (lower is better)' if study['task']=='Regression' else 'Balanced accuracy (higher is better)'
     st.caption('Search objective: '+metric+'. Only the parameter values you select are searched; other parameters keep the displayed fixed defaults. All learned preprocessing steps are refitted inside each evaluation split.')
     if mode=='Cross-validation':
-        scheme='expanding-window' if study.get('split_strategy')=='Sequential' else 'group-aware' if study['group'] else 'stratified' if study['task']=='Classification' else 'K-fold'
+        scheme='group-aware' if study['group'] else 'shuffled stratified' if study['task']=='Classification' else 'shuffled K-fold'
         st.caption(f"{study.get('evaluation_folds',5)} {scheme} folds × {study.get('evaluation_repeats',1)} repeat(s). There is no separate validation partition.")
     else:st.caption('Each candidate fits training rows and scores the same validation partition. The selected candidate is not refitted on validation until final evaluation.')
     if locked:st.info('The final test has been revealed. Training and parameter selection are frozen.')
@@ -202,8 +202,13 @@ def inspection_page(study,go_stage,plot_diagnostics):
     if run.get('evaluation',mode)=='Cross-validation' or len(run['cv_scores'])>1:
         st.markdown('**Cross-validation '+run['cv_metric']+'**',help='Each bar shows one held-out fold. Large differences suggest performance depends on which rows were held out.')
         plot(px.bar(pd.DataFrame({'Fold':np.arange(1,len(run['cv_scores'])+1),'Score':run['cv_scores']}),x='Fold',y='Score',color_discrete_sequence=['#00868f']),width='stretch')
-        folds=cv_splits(study,run['folds'],run['repeats'])
-        dataframe(pd.DataFrame([{'Fold':i+1,'Fitting rows':len(a),'Scoring rows':len(b)} for i,(a,b) in enumerate(folds)]),hide_index=True,width='stretch')
+        sizes=run.get('fold_sizes')
+        if not sizes and study.get('split_strategy')=='Sequential':
+            st.caption('This saved run used earlier time-ordered folds. Its scores are preserved. New runs use shuffled folds.')
+        else:
+            if not sizes:
+                sizes=[(len(a),len(b)) for a,b in cv_splits(study,run['folds'],run['repeats'])]
+            dataframe(pd.DataFrame([{'Fold':i+1,'Fitting rows':a,'Scoring rows':b} for i,(a,b) in enumerate(sizes)]),hide_index=True,width='stretch')
     validation=bool(len(study['val']))
     diagnostic=study['data'].iloc[study['val'] if validation else study['train']]
     st.subheader('Validation diagnostics' if validation else 'Training diagnostics (in-sample)')

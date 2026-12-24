@@ -16,7 +16,7 @@ from sklearn.neural_network import MLPRegressor, MLPClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import Ridge, LogisticRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score, accuracy_score, balanced_accuracy_score, f1_score, log_loss, roc_auc_score
-from sklearn.model_selection import train_test_split, GroupShuffleSplit, KFold, StratifiedKFold, GroupKFold, cross_validate, TimeSeriesSplit, GridSearchCV, RandomizedSearchCV
+from sklearn.model_selection import train_test_split, GroupShuffleSplit, KFold, StratifiedKFold, GroupKFold, cross_validate, GridSearchCV, RandomizedSearchCV
 from sklearn.neighbors import KNeighborsRegressor, KNeighborsClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler, MinMaxScaler
@@ -139,10 +139,10 @@ def split_study(df, target, task, test_size=.2, val_size=.2, seed=42, group=None
             if len(set(data.iloc[train][target]))<2 or not expected.issubset(set(data.iloc[train][target])):
                 raise ValueError('Sequential classification needs all classes represented in the training prefix. Choose another dataset or split sizes.')
         elif any(set(data.iloc[ids][target]) != expected for ids in [train,val,test] if len(ids)):
-            raise ValueError('Every partition must contain every class. Use more data, fewer classes or another group/seed.')
+            raise ValueError('Every partition must contain every class. Use more data, fewer classes or another seed.')
     return dict(data=data, target=target, task=task, train=train, val=val, test=test, seed=seed, group=group,
                 fingerprint=fingerprint(data), dropped_target=dropped_target, duplicates_removed=duplicates_removed,
-                evaluation=evaluation,split_strategy=split_strategy,sort_order=sort_order,evaluation_folds=int(folds),evaluation_repeats=1 if group or split_strategy=='Sequential' else int(repeats))
+                evaluation=evaluation,split_strategy=split_strategy,sort_order=sort_order,evaluation_folds=int(folds),evaluation_repeats=1 if group else int(repeats))
 
 def default_config(study):
     data, target, group = study['data'], study['target'], study['group']
@@ -277,8 +277,6 @@ def metrics(model, X, y, task):
 def cv_splits(study, folds, repeats=1):
     train = study['data'].iloc[study['train']]
     target = study['target']
-    if study.get('split_strategy')=='Sequential':
-        return list(TimeSeriesSplit(n_splits=folds).split(train))
     if study['group']:
         if train[study['group']].nunique() < folds:
             raise ValueError('Training has fewer groups than CV folds. Reduce the fold count.')
