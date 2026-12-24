@@ -2,13 +2,12 @@
 import json
 from html import escape
 import numpy as np
-from ml_lab.feature_steps import filtered_study, lag_requests
+from ml_lab.feature_steps import filtered_study
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 from sklearn import __version__ as sklearn_version
 from ml_lab.display import dataframe, plot
-from sklearn.inspection import permutation_importance
 from ml_lab.engine import MODEL_NAMES, make_pipeline, score_table, cv_splits
 from ml_lab.search import parameter_options, parameter_specs, train_search
 from ml_lab.progress import complete, invalidate_from
@@ -211,18 +210,6 @@ def inspection_page(study,go_stage,plot_diagnostics):
     if not validation:st.caption('Use the cross-validation scores above for model comparison. These plots describe the final candidate fitted on all development rows, not held-out predictions.')
     plot_diagnostics(run['pipeline'],diagnostic,study['target'],study['task'],extended=True)
     explain_model(run,study,diagnostic)
-    if action_with_help('Compute '+('validation' if validation else 'training')+' permutation importance','Shuffle each feature in turn. Larger score drops suggest the model relies more on that feature.'):
-        features=run['config']['numeric']+run['config']['categorical']
-        estimator = run['pipeline']
-        inputs = diagnostic[features]
-        if lag_requests(run['config'].get('feature_rules', {})):
-            # Shuffling raw timestamps or IDs can create ambiguous matches.
-            inputs = estimator[:-1].transform(inputs)
-            estimator = estimator.named_steps['model']
-            features = list(inputs.columns)
-            st.caption('Importance uses the transformed columns so each lag is tested separately and observation IDs stay aligned.')
-        result=permutation_importance(estimator,inputs,diagnostic[study['target']],n_repeats=3,random_state=study['seed'],scoring='neg_mean_absolute_error' if study['task']=='Regression' else 'balanced_accuracy')
-        dataframe(pd.DataFrame({'Feature':features,'Mean score decrease':result.importances_mean,'SD':result.importances_std}).sort_values('Mean score decrease',ascending=False),hide_index=True,width='stretch')
     if 'inspect' not in S.completed_steps:
         complete(S,'inspect')
         S['_draft_dirty']=True

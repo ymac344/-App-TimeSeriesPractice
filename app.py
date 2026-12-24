@@ -12,7 +12,6 @@ import plotly.graph_objects as go
 import streamlit as st
 from ml_lab.display import dataframe, plot, summary_html, show_generalization
 from sklearn.base import clone
-from sklearn.inspection import permutation_importance
 from sklearn.metrics import confusion_matrix
 from ml_lab.engine import (MODEL_NAMES, read_table, split_study, default_config, validate_config,
                            train_candidate, final_fit, score_table, cv_splits)

@@ -316,6 +316,7 @@ def test_training_cards_random_search_and_sequential_cv():
     assert len(run['cv_scores'])==3 and not run['val_metrics']
     stage(at,4)
     assert any('Training diagnostics' in h.value for h in at.subheader)
+    assert not any("permutation importance" in b.label for b in at.button)
     stage(at,5)
     assert 'Final test' not in at.dataframe[0].value.columns
     assert not at.text_area(key='test_reason').value
@@ -560,7 +561,8 @@ def test_lag_only_model_and_sidebar_log():
     select_models(reopened, ["Linear / logistic"])
     click(reopened, "Train selected models")
     click(reopened, "Continue to model inspection")
-    click(reopened, "Compute validation permutation importance")
+    assert not any("permutation importance" in b.label for b in reopened.button)
+    click(reopened, "Compute SHAP importance")
     assert any("price_lag_2" in table.value["Feature"].tolist() for table in reopened.dataframe if "Feature" in table.value)
     stage(reopened, 2)
     assert not reopened.checkbox(key="cfg_feature_1_include").value
