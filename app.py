@@ -219,12 +219,11 @@ def split_page():
                 st.caption('Only the final test follows the selected order. For time-based validation, choose Validation set.')
         else:
             st.caption(f'{100-val-test}% training · {val}% validation · {test}% final test')
-        dedup=st.checkbox('Remove exact duplicate rows before splitting',value=False,key='split_dedup',help='Keep only the first occurrence of each identical row before splitting.')
         st.caption('Rows without target labels are excluded. Preprocessing is fitted only within each training partition. In cross-validation mode, all non-test rows form the development sample; there is no separate validation partition.')
         submit=st.button('Create study',type='primary')
     if submit:
         try:
-            study=split_study(df,target,task,test/100,val/100,int(seed),deduplicate=dedup,
+            study=split_study(df,target,task,test/100,val/100,int(seed),
                               evaluation=evaluation,split_strategy=strategy,folds=folds,repeats=repeats,sort_order=sort_order)
             if evaluation=='Cross-validation':cv_splits(study,folds,study['evaluation_repeats'])
             clear_study(study,label);S.source_data=df.copy();go_stage(1,'Study created')

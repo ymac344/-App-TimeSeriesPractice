@@ -167,7 +167,7 @@ In **Explore → Summary statistics → Data quality → Custom missing-value ma
 
 Rules update statistics, plots, embeddings, and training data. They are saved with model preprocessing and used for future predictions and drift monitoring. Numeric imputers and category imputers still learn their replacement values inside training folds. Clear the marker field and apply to remove rules for that scope. Removing rules restores values from the original imported study; it cannot recover values already parsed as missing during CSV/Excel import.
 
-Changes clear existing experiments, loaded models, batch results, and cached EDA views. Row assignments remain in their original training/validation/test partitions. Rows with newly missing targets are removed without reshuffling; changes are rejected if too few labeled rows or incomplete class coverage remain. The study is not deduplicated again after replacement. Rules cannot change after the final test has been revealed.
+Changes clear existing experiments, loaded models, batch results, and cached EDA views. Row assignments remain in their original training/validation/test partitions. Rows with newly missing targets are removed without reshuffling; changes are rejected if too few labeled rows or incomplete class coverage remain. Rules cannot change after the final test has been revealed.
 
 ## EDA feature pairs and embeddings
 
@@ -191,7 +191,7 @@ UMAP requires the `umap-learn` dependency in `requirements.txt`. Its first run c
 
 The default seed is 42. Selection metrics are MAE for regression and balanced accuracy for classification. Fold SD is descriptive variability, not a confidence interval. Classification uses the estimator's default prediction rule; there is no threshold optimizer.
 
-When enabled, imputation, clipping thresholds, scaling and categorical encoding are learned only from the fitting rows of each evaluation split. After selecting a model, all fitted steps are retrained on development data (training + validation), with test excluded. Resetting a study does not restore the scientific independence of a test previously examined. Exported split IDs refer to zero-based row positions after label removal and optional exact deduplication.
+When enabled, imputation, clipping thresholds, scaling and categorical encoding are learned only from the fitting rows of each evaluation split. After selecting a model, all fitted steps are retrained on development data (training + validation), with test excluded. Resetting a study does not restore the scientific independence of a test previously examined. Exported split IDs refer to zero-based row positions after missing labels are removed. New studies retain duplicate rows.
 
 Model bundles contain a skops pipeline and JSON metadata, including input schema, software versions, configuration, metrics and a development-data monitoring reference. The loader checks the format, size, sklearn version and supported custom types. Keep the matching environment and `ml_lab` code with the bundle. Load only bundles whose provenance you know; format checks are not an authentication mechanism. Models, category vocabularies and reference statistics can contain information about training data.
 

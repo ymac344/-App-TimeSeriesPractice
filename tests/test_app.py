@@ -644,10 +644,10 @@ def test_sidebar_preserves_split_and_quick_choices_across_reopen():
     from ml_lab.sample import sample_data
     from ml_lab.progress import STAGES
     at=uploaded_app(sample_data(120))
-    at.checkbox(key='split_dedup').check().run()
+    at.slider(key='split_test').set_value(25).run()
     stage(at,0)
     at.sidebar.radio[0].set_value(STAGES[2]).run()
-    assert at.checkbox(key='split_dedup').value
+    assert at.slider(key='split_test').value == 25
     click(at,'Create study')
     click(at,'Continue to preprocessing')
     use_quick(at)
@@ -803,7 +803,7 @@ def test_manual_save_indicator_changes_only_after_edits():
     assert '✓' in status() and at.session_state['project']['description']=='New objective'
     at.sidebar.radio[0].set_value(STAGES[2]).run()
     assert '✓' in status()
-    at.checkbox(key='split_dedup').check().run()
+    at.slider(key='split_test').set_value(25).run()
     assert '↻' in status()
     stage(at,0)
     assert '↻' in status()
@@ -847,3 +847,16 @@ def test_sequential_order_controls_persist_and_apply():
     resumed.selectbox(key='split_target').set_value('sku').run()
     healthy(resumed)
     assert resumed.multiselect(key='split_sort_columns').value == ['period']
+
+
+def test_split_keeps_duplicate_rows():
+    import pandas as pd
+    from ml_lab.sample import sample_data
+    frame = sample_data(80)
+    at = uploaded_app(pd.concat([frame, frame.iloc[[0]]], ignore_index=True))
+    assert not any('duplicate' in c.label.lower() for c in at.checkbox)
+    click(at, 'Create study')
+    study = at.session_state['study']
+    assert len(study['data']) == 81
+    assert study['data'].duplicated().sum() == 1
+    assert study['duplicates_removed'] == 0
