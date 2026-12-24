@@ -2,7 +2,7 @@
 WORKFLOW = [
     ('project','Project details'),('dataset','1 · Dataset selection'),
     ('split','2 · Split & evaluation'),('explore','3 · Explore'),
-    ('pipeline','4 · Build pipeline'),('train','5 · Train & compare'),
+    ('pipeline','4 · Preprocessing'),('train','5 · Train & compare'),
     ('inspect','6 · Model inspection'),('final','7 · Final test'),
     ('predict','8 · Predict'),('export','9 · Export')]
 STAGES=[label for _,label in WORKFLOW]

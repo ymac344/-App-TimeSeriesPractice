@@ -334,12 +334,6 @@ def explore_page():
         dataframe(quality,hide_index=True,width='stretch')
         with st.expander('Preview training rows'):
             dataframe(df.head(100),width='stretch',hide_index=True)
-        download_csv('Download training data',df,'training_data.csv')
-        ids=[]
-        for part in ['train','val','test']:
-            ids.extend({'row_id':int(i),'partition':part} for i in study[part])
-        download_csv('Download split membership',pd.DataFrame(ids),'split_membership.csv')
-        st.caption('Row IDs refer to zero-based positions after target-label removal and optional deduplication. The manifest contains no target values.')
     with tabs[1]:
         st.subheader('Variable distributions')
         feature=st.selectbox('Variable',df.columns,key='eda_distribution',help='Choose a training column to inspect its distribution.')
@@ -402,7 +396,7 @@ def explore_page():
         st.caption('Association is not causation. A powerful predictor measured after the outcome is leakage, not a useful prediction-time signal.')
     with tabs[3]:
         embedding_panel(study)
-    if st.button('Continue to pipeline',type='primary'):go_stage(2)
+    if st.button('Continue to preprocessing',type='primary'):go_stage(2)
 
 
 def pipeline_diagram(cfg):
@@ -422,7 +416,7 @@ def pipeline_diagram(cfg):
 def pipeline_page():
     if not require_study():return
     study=S.study;cfg=S.config;locked=S.final is not None
-    st.header('4 · Construct the pipeline')
+    st.header('4 · Preprocessing')
     teach('Keep the raw inputs and transformations together so the same steps run during validation and prediction. Apply changes before training a new experiment; earlier runs retain their own configurations.')
     if locked:st.info('The final test has been revealed. This study is frozen; use its model for predictions or create a new study for further exploration.')
     mode=st.radio('Pipeline builder',['By feature','Quick settings','Graph builder'],horizontal=True,key='cfg_builder_mode',help='Configure individual features, apply shared settings, or build a graph of connected operations.')

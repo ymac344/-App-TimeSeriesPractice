@@ -71,7 +71,7 @@ def training_page(study,save_project,go_stage):
     else:st.caption('Each candidate fits training rows and scores the same validation partition. The selected candidate is not refitted on validation until final evaluation.')
     if locked:st.info('The final test has been revealed. Training and parameter selection are frozen.')
     if S.get('graph_draft') and S.config.get('graph') and S.graph_draft!=S.config['graph']:
-        st.warning('The graph has unapplied draft edits. Training uses the last generated pipeline; return to Build pipeline to apply the draft.')
+        st.warning('The graph has unapplied draft edits. Training uses the last generated pipeline; return to Preprocessing to apply the draft.')
     plans=[]
     for name in MODEL_NAMES:
         with st.container(border=True):
@@ -107,7 +107,7 @@ def training_page(study,save_project,go_stage):
             if tune_key in S:S[tune_key]=[key for key in S[tune_key] if key in available]
             selected=st.multiselect('Hyperparameters to tune · '+name,available,default=[key for key in available if key not in fixed],key=tune_key,disabled=locked,help='Select settings to vary during model comparison. Unselected settings stay fixed.')
             if name in ('Support vector machine','Neural network (MLP)','Nearest neighbors'):
-                st.caption('Numeric scaling is usually useful for this model; configure it explicitly under Build pipeline.')
+                st.caption('Numeric scaling is usually useful for this model; configure it explicitly under Preprocessing.')
             if method=='Grid search':
                 st.caption('Each bracket contains explicit values, starting with this app’s estimator default. Example: [1, 5, 10] tries all three. All combinations are evaluated. Deselect a parameter to keep its fixed default.')
             else:
