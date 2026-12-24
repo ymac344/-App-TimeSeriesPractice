@@ -86,7 +86,7 @@ def clear_study(study,label):
 
 with st.sidebar:
     st.image(ROOT / 'static' / 'urochester-simon-white.svg', width=224,
-             alt='University of Rochester, Simon Business School')
+             alt='University of Rochester, Simon Business School', link='https://simon.rochester.edu/')
     st.markdown('### ML Workflow Practice',help='Complete each step to reveal the next one. ✓ means complete. ↻ means review after a change.')
     workflow_labels={label:label+(' ↻' if key in review else ' ✓' if key in S.completed_steps else '') for key,label in WORKFLOW}
     stage=st.radio('Modeling workflow',available,format_func=workflow_labels.__getitem__,key='stage',label_visibility='collapsed',help=None)
@@ -109,8 +109,8 @@ with st.sidebar:
         st.markdown('**ModelPractice**')
         st.caption('An interactive lab for building, comparing, and interpreting machine learning models.')
         st.markdown('**OMG411 · Supply Chain Analytics**')
-        st.write('University of Rochester  \nSimon Business School')
-        st.markdown('**Instructor**  \nYaron Shaposhnik')
+        st.markdown('[University of Rochester](https://www.rochester.edu/)  \n[Simon Business School](https://simon.rochester.edu/)')
+        st.markdown('**Instructor**  \n[Yaron Shaposhnik](https://yaronshap.github.io/)')
         st.markdown('**Licensing**')
         st.caption('ModelPractice is released under the [MIT License](https://github.com/ymac344/ModelPractice/blob/main/LICENSE). Third-party components retain their own licenses.')
         st.markdown('[Source code](https://github.com/ymac344/ModelPractice) · [Inter font license](https://github.com/ymac344/ModelPractice/blob/main/static/Inter-LICENSE.txt)')
