@@ -15,9 +15,7 @@ from ml_lab.feature_steps import (
 )
 from ml_lab.missing import replace_markers
 from ml_lab.progress import complete
-
-TEAL = "#00868f"
-ORANGE = "#d36818"
+from ml_lab.visuals import BLUE, GOLD, NAVY, SKY
 
 
 def input_kind(name, cfg):
@@ -43,13 +41,13 @@ def comparison_chart(series, value, kind, outcomes=None, *, rates=False):
             shown[current] = int(counts.get(current, 0))
         names = list(shown)
         heights = list(shown.values())
-        colors = ["#f8c69d" if k == current else TEAL for k in names]
+        colors = ["#fff3b1" if k == current else BLUE for k in names]
         groups = labels.map({name: i for i, name in enumerate(names)})
         if counts.sum() > sum(heights):
             groups = groups.mask(labels.notna() & groups.isna(), len(names))
             names.append("Other categories")
             heights.append(int(counts.sum() - sum(heights)))
-            colors.append("#abc5c8")
+            colors.append(SKY)
         if current is not None:
             share = 100 * shown[current] / len(series)
             summary = (
@@ -73,7 +71,7 @@ def comparison_chart(series, value, kind, outcomes=None, *, rates=False):
                 x=[names.index(current)],
                 y=[shown[current]],
                 mode="markers",
-                marker=dict(color=ORANGE, size=10, symbol="diamond"),
+                marker=dict(color=GOLD, size=10, symbol="diamond"),
                 hoverinfo="skip",
             )
     else:
@@ -98,7 +96,7 @@ def comparison_chart(series, value, kind, outcomes=None, *, rates=False):
             x=x,
             y=counts,
             width=np.diff(edges) * (1000 if dates else 1) * 0.95,
-            marker_color=TEAL,
+            marker_color=BLUE,
             hovertemplate="%{y} training rows<extra></extra>",
         )
         if pd.isna(point):
@@ -134,7 +132,7 @@ def comparison_chart(series, value, kind, outcomes=None, *, rates=False):
             yref="paper",
             y0=0,
             y1=1,
-            line=dict(color=ORANGE, width=2, dash="dash"),
+            line=dict(color=GOLD, width=3, dash="dash"),
         )
     return fig, summary
 
@@ -155,7 +153,7 @@ def add_averages(fig, groups, outcomes, rates):
             name=name,
             showlegend=True,
             mode="markers" if categorical else "lines+markers",
-            line=dict(color=["#007881", "#8252ba"][i], width=2, dash=["solid", "dot"][i]),
+            line=dict(color=[NAVY, BLUE][i], width=2, dash=["solid", "dot"][i]),
             marker=dict(symbol=["circle-open", "diamond"][i], size=[10, 6][i], line_width=2),
             customdata=bars.customdata,
             hovertemplate=("%{customdata} · " if categorical else "") + name + " %{y:.3f}<extra></extra>",
@@ -332,7 +330,7 @@ def single_prediction(study, model, meta, save):
         help="Each group includes training rows with the same category or values in the same interval. Differences can reflect other features that vary across groups.",
     )
     st.caption(
-        "Bars count training rows. The lower chart compares their observed and predicted averages. The orange dashed line marks your input, clipped at the nearest edge for outliers."
+        "Bars count training rows. The lower chart compares their observed and predicted averages. The gold dashed line marks your input, clipped at the nearest edge for outliers."
     )
     label = None
     if classification:

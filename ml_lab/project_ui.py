@@ -1,6 +1,5 @@
 """ModelPractice project chooser and local repository browser."""
 from datetime import datetime, timedelta, timezone
-from html import escape
 import os
 from ml_lab.portable import read_project, STATE_KEYS
 import streamlit as st
@@ -21,9 +20,9 @@ def sidebar_time(timestamp):
 
 def save_indicator(state):
     if state.get('_resave_needed') or state.get('project_save_error'):
-        label, symbol, color = 'Save again to include changes', '↻', '#B65C00'
+        label, symbol, color = 'Save again to include changes', '↻', '#FFD82B'
     elif state.get('project_last_save'):
-        label, symbol, color = 'Workflow saved', '✓', '#00866A'
+        label, symbol, color = 'Workflow saved', '✓', '#FFFFFF'
     else:
         return
     st.markdown(
@@ -174,22 +173,3 @@ def existing_project_panel():
                 st.rerun()
             except (ValueError,OSError) as error:st.error(str(error))
         st.caption('Deletion is permanent and removes all datasets, workflows, models, and the activity log for this project.')
-
-
-def activity_panel():
-    S=st.session_state
-    st.markdown('**Recent activity**')
-    if not S.get('project'):
-        st.caption('Create or open a project to view its activity log.')
-        return
-    try:
-        entries=repo.activity_entries(S.project['id'])
-        with st.container(height=300):
-            items=[]
-            for entry in reversed(entries[-15:]):
-                timestamp=escape(sidebar_time(entry['time']))
-                message=escape(entry['message'])
-                items.append(f'<div style="margin:0 0 7px;line-height:1.3;font-size:12px;overflow-wrap:anywhere"><span style="font-size:10px;opacity:0.65">{timestamp}</span><br>{message}</div>')
-            st.markdown('<div aria-label="Recent project activity">'+''.join(items)+'</div>',unsafe_allow_html=True)
-        st.caption('Latest 15 actions')
-    except (OSError,ValueError) as error:st.warning('Could not read the activity log: '+str(error))

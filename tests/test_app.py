@@ -775,7 +775,8 @@ def test_older_random_split_with_lags_keeps_applied_pipeline_until_confirmed():
     assert not any(h.value=='Lagged features' for h in at.subheader)
     assert any('will remove the lags' in w.value for w in at.warning)
     assert at.session_state['config']==cfg
-    assert any(c.value=='Latest 15 actions' for c in at.sidebar.caption)
+    assert not any('Recent activity' in m.value for m in at.sidebar.markdown)
+    assert not any(c.value=='Latest 15 actions' for c in at.sidebar.caption)
     click(at,'Apply pipeline')
     assert 'lag' not in at.session_state['config']['feature_rules']['price']
 
@@ -823,6 +824,8 @@ def test_sequential_order_controls_persist_and_apply():
     at = uploaded_app(frame)
     assert not any(w.label=='Sort columns' for w in at.multiselect)
     at.radio(key='split_strategy').set_value('Sequential').run()
+    controls=[w.key for w in at.main if w.type in ('radio','multiselect')]
+    assert controls.index('split_strategy') < controls.index('split_sort_columns') < controls.index('split_evaluation')
     assert 'y' not in at.multiselect(key='split_sort_columns').options
     at.multiselect(key='split_sort_columns').set_value(['sku','period']).run()
     healthy(at)

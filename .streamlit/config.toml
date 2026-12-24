@@ -1,12 +1,43 @@
 [theme]
 base = "light"
-primaryColor = "#007E87"
-backgroundColor = "#F6F8FA"
-secondaryBackgroundColor = "#FFFFFF"
-textColor = "#173348"
-font = "sans serif"
+primaryColor = "#001E5F"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F2F6FF"
+textColor = "#001E5F"
+linkColor = "#021BC3"
+borderColor = "#BAC9E4"
+dataframeHeaderBackgroundColor = "#001E5F"
+dataframeHeaderTextColor = "#FFFFFF"
+dataframeBorderColor = "#D5DFF1"
+font = "Inter"
+headingFont = "Inter"
+headingFontWeights = [750, 720, 680, 650, 620, 600]
+headingFontSizes = ["38px","29px","21px","18px","16px","14px"]
+baseRadius = "5px"
+buttonRadius = "4px"
+showWidgetBorder = true
+showSidebarBorder = false
+paddingTop = "1.25rem"
+chartCategoricalColors = ["#003EFF", "#FFC200", "#001E5F", "#66A2FF", "#021BC3", "#FFD82B"]
+chartSequentialColors = ["#F2F6FF","#D7E6FF","#B7D3FF","#8CB9FF","#66A2FF","#0066FD","#003EFF","#021BC3","#002884","#001E5F"]
+
+[[theme.fontFaces]]
+family = "Inter"
+url = "app/static/inter-latin.woff2"
+weight = "100 900"
+style = "normal"
+
+[theme.sidebar]
+backgroundColor = "#001E5F"
+secondaryBackgroundColor = "#0E3175"
+textColor = "#FFFFFF"
+primaryColor = "#FFD82B"
+linkColor = "#FFD82B"
+borderColor = "#66A2FF"
+paddingTop = "1rem"
 
 [server]
+enableStaticServing = true
 maxUploadSize = 50
 
 [browser]

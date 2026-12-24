@@ -40,15 +40,15 @@ HISTOGRAM_STYLE = """
 <style>
 .mp-association {display:inline-block; margin-left:12px; font-size:.85rem;
                  cursor:help; font-variant-numeric:tabular-nums; text-decoration:underline dotted}
-.mp-hist {position:relative; display:inline-block; color:#007e87; font-size:.85rem;
+.mp-hist {position:relative; display:inline-block; color:#021bc3; font-size:.85rem;
           cursor:help; text-decoration:underline dotted; text-underline-offset:3px}
 .mp-hist [role=tooltip] {display:none; position:absolute; left:0; bottom:100%; width:min(260px,72vw);
-    padding:12px; background:white; color:#173348; border:1px solid #cedde1; border-radius:9px;
-    box-shadow:0 4px 16px #17334824; font-size:12px; z-index:100; pointer-events:none}
+    padding:12px; background:white; color:#001e5f; border:1px solid #bac9e4; border-radius:9px;
+    box-shadow:0 4px 16px #001e5f24; font-size:12px; z-index:100; pointer-events:none}
 .mp-hist:hover [role=tooltip], .mp-hist:focus-visible [role=tooltip] {display:block}
 .mp-hist strong {display:block; margin-bottom:6px}
-.mp-bars {display:flex; gap:2px; align-items:end; height:78px; border-bottom:1px solid #cedde1}
-.mp-hist i {display:block; background:#007e87; border-radius:2px 2px 0 0}
+.mp-bars {display:flex; gap:2px; align-items:end; height:78px; border-bottom:1px solid #bac9e4}
+.mp-hist i {display:block; background:#021bc3; border-radius:2px 2px 0 0}
 .mp-bars i {flex:1}
 .mp-range {display:flex; justify-content:space-between}
 .mp-category {display:grid; grid-template-columns:42% 40% auto; gap:4px; align-items:center}

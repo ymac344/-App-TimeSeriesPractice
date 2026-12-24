@@ -40,7 +40,7 @@ def render_plots(plots):
 def report(project, state, settings, raw, processed, images, activity):
     book = Workbook()
     book.remove(book.active)
-    navy, teal = "153B50", "007E87"
+    navy, blue = "001E5F", "021BC3"
 
     def cell_at(ws, row, col, value):
         if isinstance(value, (dict, list, tuple)):
@@ -65,7 +65,7 @@ def report(project, state, settings, raw, processed, images, activity):
             return
         ws = book.create_sheet(name)
         ws.sheet_view.showGridLines = False
-        ws.sheet_properties.tabColor = teal
+        ws.sheet_properties.tabColor = blue
         ws.freeze_panes = "B4"
         n = len(frame.columns)
         widths = []
@@ -89,7 +89,7 @@ def report(project, state, settings, raw, processed, images, activity):
         for i, col in enumerate(frame.columns, 1):
             cell = cell_at(ws, 3, i, str(col))
             cell.font = Font(bold=True, color="FFFFFF")
-            cell.fill = PatternFill("solid", fgColor=teal)
+            cell.fill = PatternFill("solid", fgColor=blue)
         ws.row_dimensions[3].height = 21
         for r, values in enumerate(frame.itertuples(index=False, name=None), 4):
             lines = 1
@@ -97,7 +97,7 @@ def report(project, state, settings, raw, processed, images, activity):
                 cell = cell_at(ws, r, i, value)
                 cell.alignment = Alignment(wrap_text=True, vertical="top")
                 if r % 2 == 0:
-                    cell.fill = PatternFill("solid", fgColor="EDF6F6")
+                    cell.fill = PatternFill("solid", fgColor="F2F6FF")
                 lines = max(lines, 1 + len(str(cell.value)) // max(1, int(widths[i - 1] * 0.85)))
             ws.row_dimensions[r].height = min(240, lines * 16 + 4)
         ws.auto_filter.ref = f"A3:{get_column_letter(n)}{len(frame) + 3}"
@@ -326,7 +326,7 @@ def report(project, state, settings, raw, processed, images, activity):
             ws.add_image(pic, f"A{row + 1}")
     overview = book["Overview"]
     start = overview.max_row + 3
-    cell_at(overview, start, 1, "Workbook contents").font = Font(bold=True, color=teal, size=12)
+    cell_at(overview, start, 1, "Workbook contents").font = Font(bold=True, color=blue, size=12)
     from openpyxl.worksheet.hyperlink import Hyperlink
 
     for i, ws in enumerate(book.worksheets[1:], start + 1):

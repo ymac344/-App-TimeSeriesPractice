@@ -38,6 +38,7 @@ def archive_controls():
         file_name=name + "_ModelPractice.zip",
         mime="application/zip",
         key="sidebar_download_zip",
+        width="stretch",
         on_click=exported,
         type="secondary",
         help="Save and download a private backup with your data (including test labels), settings, results, plots, preprocessing code and activity log. Open report.xlsx to review your work or select the complete ZIP in Project details → Load project to resume.",

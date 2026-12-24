@@ -2,6 +2,8 @@
 
 A hands-on machine learning studio for students and instructors. Upload a CSV or Excel file, build a preprocessing pipeline, compare regression or classification models, and evaluate the selected model on a held-out test set. Download a project ZIP with a readable Excel report, datasets, Python preprocessing code and reload files.
 
+The interface draws on the University of Rochester [color system](https://brand.rochester.edu/visual-identity/color-system/) and [typography guidance](https://brand.rochester.edu/visual-identity/typography/). ModelPractice uses an original header illustration and serves [Inter](https://github.com/rsms/inter) locally under the [SIL Open Font License](static/Inter-LICENSE.txt).
+
 ## Deploy on Streamlit Community Cloud
 
 In [Community Cloud](https://share.streamlit.io/), create an app from GitHub. Choose `ymac344/ModelPractice`, branch `main`, file `app.py`, and Python 3.14 under Advanced settings. Dependencies install from `requirements.txt`. No secrets are required.
@@ -104,7 +106,7 @@ For forecasting, select **Sequential** in Split & evaluation and order by time f
 
 **Quick settings** applies shared preprocessing across groups of predictors. **Graph builder** supports branching and merging. Switching views leaves the applied pipeline unchanged until you apply or generate another one. Before any pipeline is applied, the input graph passes predictors through unchanged.
 
-The graph uses node controls and a directed visual diagram. Select a node below the graph, then choose **Duplicate**, **Filter columns**, or **Transform**. Duplicate asks only for the number of copies; Filter columns chooses a subset; Transform adds one configured transformation. Nodes receive automatic names, with **Rename** available afterward. **Delete** removes the node and all downstream nodes, including dependent merges. **Select as final node** chooses the pipeline output, marked orange. If deleted, the output resets to all predictors. Branches can be copied, filtered, or transformed again. **Merge branches** concatenates columns in the selected parent order, aligns rows, and prefixes output column names with branch IDs. It does not join different datasets or change rows.
+The graph uses node controls and a directed visual diagram. Select a node below the graph, then choose **Duplicate**, **Filter columns**, or **Transform**. Duplicate asks only for the number of copies; Filter columns chooses a subset; Transform adds one configured transformation. Nodes receive automatic names, with **Rename** available afterward. **Delete** removes the node and all downstream nodes, including dependent merges. **Select as final node** chooses the pipeline output, marked gold. If deleted, the output resets to all predictors. Branches can be copied, filtered, or transformed again. **Merge branches** concatenates columns in the selected parent order, aligns rows, and prefixes output column names with branch IDs. It does not join different datasets or change rows.
 
 Supported operations:
 
@@ -220,7 +222,7 @@ Implementation references: [scikit-learn common pitfalls](https://scikit-learn.o
 
 In **8 · Predict**, use **Single observation** to enter the raw model inputs or expand **Browse raw observations**. Choose the original row number, starting at 1 after the header, and select **Load observation**. Edit any field and click **Predict observation**. The target is excluded. The model handles derived features, imputation, encoding and scaling. Classification shows probabilities when supported.
 
-Numeric and date histograms compare the current value with eligible training rows. The orange line marks the value, clipped to the nearest edge for outliers. The percentage counts valid training values at or below the input. Category and binary charts highlight the selected category and show its share of training rows. The lower panel shows the average observed target and average frozen-model prediction for the same training rows in each bin or category. These are in-sample group averages. Unlike partial dependence, groups can also differ in other features. For classification, select a class to compare its observed share with its mean predicted probability or predicted share.
+Numeric and date histograms compare the current value with eligible training rows. The gold line marks the value, clipped to the nearest edge for outliers. The percentage counts valid training values at or below the input. Category and binary charts highlight the selected category and show its share of training rows. The lower panel shows the average observed target and average frozen-model prediction for the same training rows in each bin or category. These are in-sample group averages. Unlike partial dependence, groups can also differ in other features. For classification, select a class to compare its observed share with its mean predicted probability or predicted share.
 
 The training target distribution marks the prediction with a dashed line and shows its percentile or class frequency. Changing the inputs hides the previous prediction until those values are scored.
 
@@ -228,7 +230,7 @@ The training target distribution marks the prediction with a dashed line and sho
 
 ### Project activity log
 
-The sidebar’s **Recent activity** panel replaces Active study and shows the latest 15 saved workflow actions, newest first, with EST timestamps (UTC−05:00) and plain-language descriptions. Dataset selection, split setup, applied preprocessing, graph changes, training, final evaluation, and batch predictions are recorded. Unapplied widget edits are not recorded as completed actions. Open `activity.log` in the project ZIP or read `projects/<project-id>/activity.log`. This UTF-8 file is updated with successful saves and retained when the project is reopened or an older snapshot is selected. Permanently deleting a project also deletes its activity log. Existing projects recover history from their saved snapshot descriptions.
+ModelPractice records saved workflow actions in the background. Dataset selection, split setup, applied preprocessing, graph changes, training, final evaluation, and batch predictions are recorded. Unapplied widget edits are not recorded as completed actions. Open `activity.log` in the project ZIP or read `projects/<project-id>/activity.log`. This UTF-8 file is updated with successful saves and retained when the project is reopened or an older snapshot is selected. Permanently deleting a project also deletes its activity log. Existing projects recover history from their saved snapshot descriptions.
 
 ### Fully connected neural networks
 

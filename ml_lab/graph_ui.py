@@ -7,6 +7,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import skops.io as sio
 import streamlit as st
+from ml_lab.visuals import BLUE, GOLD
 from ml_lab.display import dataframe, plot
 from sklearn.base import clone
 from ml_lab.progress import complete, invalidate_from
@@ -25,11 +26,11 @@ def graph_figure(graph):
         x,y=positions[node['id']]
         for parent in node['parents']:
             px,py=positions[parent]
-            fig.add_annotation(x=x,y=y,ax=px,ay=py,xref='x',yref='y',axref='x',ayref='y',showarrow=True,arrowhead=2,arrowwidth=1.5,arrowcolor='#9ab0ba',standoff=17,startstandoff=17)
+            fig.add_annotation(x=x,y=y,ax=px,ay=py,xref='x',yref='y',axref='x',ayref='y',showarrow=True,arrowhead=2,arrowwidth=1.5,arrowcolor='#66a2ff',standoff=17,startstandoff=17)
     ids=list(positions)
     fig.add_trace(go.Scatter(x=[positions[k][0] for k in ids],y=[positions[k][1] for k in ids],mode='markers+text',
         text=[html.escape(labels[k][:28]) for k in ids],hovertext=[html.escape(labels[k]) for k in ids],hoverinfo='text',textposition='top center',
-        marker={'size':25,'color':['#e49b32' if k==graph['output'] else '#00868f' for k in ids]}))
+        marker={'size':25,'color':[GOLD if k==graph['output'] else BLUE for k in ids]}))
     fig.update_layout(height=max(330,130*max(map(len,rows.values()))),showlegend=False,
                       margin=dict(l=100,r=100,t=50,b=30),xaxis=dict(visible=False,range=[-.5,max(levels.values())+.5]),yaxis=dict(visible=False),plot_bgcolor='rgba(0,0,0,0)',paper_bgcolor='rgba(0,0,0,0)')
     return fig
@@ -68,7 +69,7 @@ def graph_builder(study,save_project,validate_config):
     if 'graph_draft' not in S:S.graph_draft=copy.deepcopy(S.config.get('graph') or default_graph(source))
     graph=S.graph_draft
     if S.config.get('graph') is None:st.info('A different pipeline is currently applied. Generate this graph to use it for future model training.')
-    st.caption('Start with all predictor columns unchanged. Select a node below the graph, then choose an action. Duplicate creates independent branches; new nodes receive automatic names that you can rename. Filter a branch before transforming it. Merge concatenates columns in parent order, preserving rows and prefixing names with branch IDs. Orange marks the selected output.')
+    st.caption('Start with all predictor columns unchanged. Select a node below the graph, then choose an action. Duplicate creates independent branches; new nodes receive automatic names that you can rename. Filter a branch before transforming it. Merge concatenates columns in parent order, preserving rows and prefixing names with branch IDs. Gold marks the selected output.')
     plot(graph_figure(graph),width='stretch',key='graph_canvas')
     nodes={n['id']:n for n in graph['nodes']}
     choices=['input']+list(nodes)

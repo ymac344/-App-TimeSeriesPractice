@@ -47,18 +47,19 @@ def summary_html(frame):
         )
     return """
     <style>
-    .mp-stats {overflow:auto; border:1px solid #dce6eb; border-radius:8px}
+    .mp-stats {overflow:auto; border:1px solid #bac9e4; border-radius:8px}
     .mp-stats table {width:100%; border-collapse:separate; border-spacing:0;
                      font-size:.875rem; font-variant-numeric:tabular-nums}
     .mp-stats th, .mp-stats td {padding:.45rem .75rem; text-align:right;
-                    white-space:nowrap; border-bottom:1px solid #e6ebef}
+                    white-space:nowrap; border-bottom:1px solid #d5dff1}
     .mp-stats th {background:var(--st-secondary-background-color, #fff)}
+    .mp-stats thead th {background:#001e5f; color:white; border-bottom:3px solid #ffd82b}
     .mp-stats th:first-child {position:sticky; left:0; text-align:left}
     .mp-stats th div { display:flex; align-items:center;
                        justify-content:space-between; gap:.75rem}
     .mp-stats th span {cursor:help;border:1px solid currentColor; border-radius:50%;
-                       width:1.25rem; line-height:1.125rem; text-align:center; color:#007e87}
-    .mp-stats th span:hover {background:#007e87; color:white}
+                       width:1.25rem; line-height:1.125rem; text-align:center; color:#021bc3}
+    .mp-stats th span:hover {background:#021bc3; color:white}
     </style>
     <div class="mp-stats" tabindex="0"><table aria-label="Summary statistics (training data only)">
     """ + f'<thead><tr><th scope="col">Statistic</th>{headers}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'

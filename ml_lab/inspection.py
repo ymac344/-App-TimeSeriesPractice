@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+from ml_lab.visuals import BLUE
 
 from ml_lab.display import dataframe, plot
 from ml_lab.feature_steps import lag_requests
@@ -145,7 +146,7 @@ def explain_model(run, study, diagnostic):
             x="Mean absolute SHAP",
             y="Feature",
             orientation="h",
-            color_discrete_sequence=["#00868f"],
+            color_discrete_sequence=[BLUE],
         )
         fig.update_yaxes(type="category")
         fig.update_layout(height=max(260, 100 + 28 * len(top)))
@@ -191,7 +192,7 @@ def explain_model(run, study, diagnostic):
             "Value": feature,
             "Average output": "Average " + output[0].lower() + output[1:],
         },
-        "color_discrete_sequence": ["#00868f"],
+        "color_discrete_sequence": [BLUE],
     }
     fig = px.line(curve, markers=True, **opts) if numeric else px.bar(curve, **opts)
     if not numeric:

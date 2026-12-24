@@ -6,6 +6,7 @@ from ml_lab.feature_steps import filtered_study
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+from ml_lab.visuals import BLUE
 from sklearn import __version__ as sklearn_version
 from ml_lab.display import dataframe, plot
 from ml_lab.engine import MODEL_NAMES, make_pipeline, score_table, cv_splits
@@ -201,7 +202,7 @@ def inspection_page(study,go_stage,plot_diagnostics):
         st.caption(f"After exclusions · {len(study['train'])} training rows · {len(study['val'])} validation rows. Compare scores on equivalent samples.")
     if run.get('evaluation',mode)=='Cross-validation' or len(run['cv_scores'])>1:
         st.markdown('**Cross-validation '+run['cv_metric']+'**',help='Each bar shows one held-out fold. Large differences suggest performance depends on which rows were held out.')
-        plot(px.bar(pd.DataFrame({'Fold':np.arange(1,len(run['cv_scores'])+1),'Score':run['cv_scores']}),x='Fold',y='Score',color_discrete_sequence=['#00868f']),width='stretch')
+        plot(px.bar(pd.DataFrame({'Fold':np.arange(1,len(run['cv_scores'])+1),'Score':run['cv_scores']}),x='Fold',y='Score',color_discrete_sequence=[BLUE]),width='stretch')
         sizes=run.get('fold_sizes')
         if not sizes and study.get('split_strategy')=='Sequential':
             st.caption('This saved run used earlier time-ordered folds. Its scores are preserved. New runs use shuffled folds.')

@@ -10,6 +10,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+from ml_lab.visuals import BANNER, STYLES, BLUE, BLUES, GOLD
 from ml_lab.display import dataframe, plot, summary_html, show_generalization
 from sklearn.base import clone
 from sklearn.metrics import confusion_matrix
@@ -24,24 +25,15 @@ from ml_lab.export_ui import archive_controls
 from ml_lab.prediction_ui import single_prediction
 from ml_lab.drafts import sync_controls, remember_controls, review_steps, clear_drafts
 from ml_lab.progress import WORKFLOW, STAGES, complete, invalidate_from, reset_dataset, inferred_progress, available_stages
-from ml_lab.project_ui import repository_page, save_project, activity_panel, save_indicator, sidebar_time
+from ml_lab.project_ui import repository_page, save_project, save_indicator, sidebar_time
 from ml_lab.missing import replace_markers, apply_study_markers
 from ml_lab.eda import (numeric_predictors, pair_scatter, rank_class_pairs,
                         compute_embedding, embedding_scatter)
 
 ROOT=Path(__file__).parent
-st.set_page_config(page_title='ModelPractice',page_icon='🔬',layout='wide')
-st.markdown('''<style>
-.block-container {max-width:1420px;}
-h1 {letter-spacing:-.04em;} h2 {letter-spacing:-.02em;}
-[data-testid="stMetric"] {background:white;border:1px solid #dce6eb;border-radius:12px;padding:16px;}
-[data-testid="stSidebar"] {border-right:1px solid #dce6eb;}
-.hero {background:#153b50;color:white;padding:26px 30px;border-radius:16px;margin-bottom:24px;}
-.hero .eyebrow {color:#7ddad4;font-size:12px;letter-spacing:2px;font-weight:700;}
-.hero h1 {color:white;font-size:36px;margin:5px 0 4px;padding:0;}
-.hero p {color:#d4e4ed;margin:0;font-size:16px;}
-.callout {border-left:3px solid #00868f;padding:10px 16px;background:#eaf5f5;border-radius:0 8px 8px 0;margin:12px 0 20px;}
-</style>''',unsafe_allow_html=True)
+st.set_page_config(page_title='ModelPractice',page_icon=':material/monitoring:',layout='wide')
+st.html(STYLES)
+st.html(BANNER)
 
 for k,v in {'study':None,'runs':[],'final':None,'config':None,'loaded':None,'batch_result':None,'single_result':None,'study_number':0,'project':None}.items():
     if k not in st.session_state:st.session_state[k]=v
@@ -111,15 +103,9 @@ with st.sidebar:
             save_project('Manual workflow snapshot')
         status_slot=icon_column.empty()
         archive_slot=st.empty()
-    st.divider()
-    activity_placeholder=st.empty()
 
 if S.get('_restored_seal'):
     st.info('This study’s final test was already revealed. Its committed workflow was restored to preserve the test lock; earlier snapshots remain in the repository.')
-
-st.markdown('''<div class="hero">
-<h1>ModelPractice</h1><p>Train, evaluate, and predict with ML models.</p></div>''',unsafe_allow_html=True)
-
 
 def dataset_page():
     st.header('1 · Select a dataset')
@@ -206,13 +192,16 @@ def split_page():
     st.header('2 · Split & evaluation')
     st.caption('Choose how models will be evaluated and tuned. A separate final test is reserved in both approaches.')
     strategy=st.radio('Row split strategy',['Random','Sequential'],horizontal=True,key='split_strategy',help='Random shuffles rows. Sequential splits rows in the order you choose below.')
+    cols=list(df.columns)
+    sort_order=[]
+    if strategy=='Sequential':
+        with st.container(border=True):
+            sort_order=sequential_controls(cols,S.get('split_target',cols[-1]))
     evaluation=st.radio('Evaluation approach',['Validation set','Cross-validation'],horizontal=True,key='split_evaluation',help='Validation reserves a fixed percentage of rows. Cross-validation divides all non-test rows into shuffled folds and averages their scores.')
     if S.study:st.info('Creating a new study clears active experiments. Prior workflows remain in the project repository. A previously viewed test set is not unseen again.')
     with st.container(border=True):
-        cols=list(df.columns)
         target=st.selectbox('Target column',cols,index=len(cols)-1,key='split_target',on_change=remove_target_from_sort,help='Choose the outcome you want the model to predict.')
         task=st.selectbox('Prediction task',['Regression','Classification'],index=0,key='split_task',help='Regression predicts a quantity. Classification predicts a category, including numeric class codes.')
-        sort_order = sequential_controls(cols, target) if strategy=='Sequential' else []
         if evaluation=='Validation set':
             a,b,c=st.columns(3)
         else:
@@ -389,11 +378,11 @@ def explore_page():
         st.subheader('Variable distributions')
         feature=st.selectbox('Variable',df.columns,key='eda_distribution',help='Choose a training column to inspect its distribution.')
         if pd.api.types.is_numeric_dtype(df[feature]):
-            plot(px.histogram(df,x=feature,nbins=30,color_discrete_sequence=['#00868f']),width='stretch')
-            plot(px.box(df,y=feature,color_discrete_sequence=['#00868f']),width='stretch')
+            plot(px.histogram(df,x=feature,nbins=30,color_discrete_sequence=[BLUE]),width='stretch')
+            plot(px.box(df,y=feature,color_discrete_sequence=[BLUE]),width='stretch')
         else:
             counts=df[feature].fillna('(missing)').astype(str).value_counts().head(25).rename_axis('Value').reset_index(name='Rows')
-            plot(px.bar(counts,x='Value',y='Rows',color_discrete_sequence=['#00868f']),width='stretch')
+            plot(px.bar(counts,x='Value',y='Rows',color_discrete_sequence=[BLUE]),width='stretch')
     with tabs[2]:
         predictors=numeric_predictors(study)
         if study['task']=='Classification':
@@ -442,7 +431,7 @@ def explore_page():
         categories=[c for c in df if df[c].nunique()<=25 and c!=target]
         if categories:
             c=st.selectbox('Compare target by category',categories,key='eda_category',help='Choose a grouping column to compare the outcome across categories.')
-            if study['task']=='Regression':plot(px.box(df,x=c,y=target,color_discrete_sequence=['#00868f']),width='stretch')
+            if study['task']=='Regression':plot(px.box(df,x=c,y=target,color_discrete_sequence=[BLUE]),width='stretch')
             else:dataframe(pd.crosstab(df[c],df[target],normalize='index'),width='stretch')
         st.caption('Association is not causation. A powerful predictor measured after the outcome is leakage, not a useful prediction-time signal.')
     with tabs[3]:
@@ -457,8 +446,8 @@ def pipeline_diagram(cfg):
     xs=[0,.22,.48,.48,.75,1];ys=[.5,.5,.76,.24,.5,.5]
     fig=go.Figure()
     for a,b in [(0,1),(1,2),(1,3),(2,4),(3,4),(4,5)]:
-        fig.add_trace(go.Scatter(x=[xs[a],xs[b]],y=[ys[a],ys[b]],mode='lines',line={'color':'#a1b8c4','width':2},hoverinfo='skip'))
-    fig.add_trace(go.Scatter(x=xs,y=ys,mode='markers+text',marker={'size':18,'color':'#00868f'},text=[x.replace(' / ',' /<br>') for x in labels],textposition='top center',hoverinfo='text'))
+        fig.add_trace(go.Scatter(x=[xs[a],xs[b]],y=[ys[a],ys[b]],mode='lines',line={'color':'#66a2ff','width':2},hoverinfo='skip'))
+    fig.add_trace(go.Scatter(x=xs,y=ys,mode='markers+text',marker={'size':18,'color':BLUE},text=[x.replace(' / ',' /<br>') for x in labels],textposition='top center',hoverinfo='text'))
     fig.update_layout(height=260,showlegend=False,margin=dict(l=50,r=50,t=40,b=20),xaxis=dict(visible=False,range=[-.1,1.12]),yaxis=dict(visible=False,range=[0,1.1]),paper_bgcolor='rgba(0,0,0,0)',plot_bgcolor='rgba(0,0,0,0)')
     plot(fig,width='stretch')
     st.caption('The complete pipeline is refitted inside every CV fold. No validation/test statistics are used to learn imputation, clipping, scaling or categories.')
@@ -539,28 +528,28 @@ def plot_diagnostics(model,frame,target,task,*,extended=False):
         a,b=st.columns(2)
         a.markdown('**Actual vs. predicted**',help='Points near the diagonal are accurate. Points above it are overpredictions, and points below it are underpredictions.')
         b.markdown('**Residuals**',help='Actual minus predicted. Curves suggest missed patterns. A widening spread means errors grow with predictions.')
-        fig=px.scatter(vals,x='Actual',y='Predicted',opacity=.6,color_discrete_sequence=['#00868f'])
+        fig=px.scatter(vals,x='Actual',y='Predicted',opacity=.6,color_discrete_sequence=[BLUE])
         lo=min(vals.Actual.min(),vals.Predicted.min());hi=max(vals.Actual.max(),vals.Predicted.max())
-        fig.add_shape(type='line',x0=lo,x1=hi,y0=lo,y1=hi,line=dict(dash='dash',color='#f0a44b'))
+        fig.add_shape(type='line',x0=lo,x1=hi,y0=lo,y1=hi,line=dict(dash='dash',color=GOLD))
         plot(fig,container=a,width='stretch',alt='Actual and predicted outcomes compared with perfect agreement.')
-        residuals=px.scatter(vals,x='Predicted',y='Residual',opacity=.6,color_discrete_sequence=['#00868f'])
-        residuals.add_hline(y=0,line_dash='dash',line_color='#f0a44b')
+        residuals=px.scatter(vals,x='Predicted',y='Residual',opacity=.6,color_discrete_sequence=[BLUE])
+        residuals.add_hline(y=0,line_dash='dash',line_color=GOLD)
         plot(residuals,container=b,width='stretch',alt='Prediction errors across fitted values, centered on a zero reference line.')
         if extended:
             a,b=st.columns(2)
             a.markdown('**Actual vs. residuals**',help='Positive errors mean underprediction. Look for extreme outcomes where the model consistently misses high or low.')
             b.markdown('**Residual distribution**',help='A narrow peak near zero indicates small errors. Long tails reveal unusually large misses.')
-            actual=px.scatter(vals,x='Actual',y='Residual',opacity=.6,color_discrete_sequence=['#00868f'])
-            actual.add_hline(y=0,line_dash='dash',line_color='#f0a44b')
+            actual=px.scatter(vals,x='Actual',y='Residual',opacity=.6,color_discrete_sequence=[BLUE])
+            actual.add_hline(y=0,line_dash='dash',line_color=GOLD)
             plot(actual,container=a,alt='Residuals by observed outcome. Positive values indicate underprediction.')
-            hist=px.histogram(vals,x='Residual',nbins=30,color_discrete_sequence=['#00868f'])
-            hist.add_vline(x=0,line_dash='dash',line_color='#f0a44b')
+            hist=px.histogram(vals,x='Residual',nbins=30,color_discrete_sequence=[BLUE])
+            hist.add_vline(x=0,line_dash='dash',line_color=GOLD)
             plot(hist,container=b,alt='Frequency of prediction errors around zero.')
     else:
         classes=list(model.classes_)
         cm=confusion_matrix(frame[target],pred,labels=classes)
         st.markdown('**Confusion matrix**',help='Rows show actual classes and columns show predictions. Large counts off the diagonal reveal commonly confused classes.')
-        plot(px.imshow(cm,x=classes,y=classes,text_auto=True,labels={'x':'Predicted','y':'Actual','color':'Rows'},color_continuous_scale='Teal'),width='stretch')
+        plot(px.imshow(cm,x=classes,y=classes,text_auto=True,labels={'x':'Predicted','y':'Actual','color':'Rows'},color_continuous_scale=BLUES),width='stretch')
         st.caption('Accuracy measures all correct labels; balanced accuracy averages recall across classes. Macro F1 averages class-level F1 scores equally.')
         if len(classes)==2:
             if extended and frame[target].nunique()==2:
@@ -573,10 +562,10 @@ def plot_diagnostics(model,frame,target,task,*,extended=False):
                 a,b=st.columns(2)
                 a.markdown('**ROC curve**',help='Compare the true positive and false positive rates across thresholds. Closer to the upper left is better.')
                 b.markdown('**Precision–recall curve**',help='See how many positive predictions are correct as more positives are detected. The dashed line shows the positive class share.')
-                roc=px.line(x=fpr,y=tpr,labels={'x':'False positive rate','y':'True positive rate'},color_discrete_sequence=['#00868f'])
-                roc.add_shape(type='line',x0=0,x1=1,y0=0,y1=1,line=dict(dash='dash',color='#f0a44b'))
-                pr=px.line(x=recall,y=precision,labels={'x':'Recall','y':'Precision'},color_discrete_sequence=['#00868f'])
-                pr.add_hline(y=truth.mean(),line_dash='dash',line_color='#f0a44b')
+                roc=px.line(x=fpr,y=tpr,labels={'x':'False positive rate','y':'True positive rate'},color_discrete_sequence=[BLUE])
+                roc.add_shape(type='line',x0=0,x1=1,y0=0,y1=1,line=dict(dash='dash',color=GOLD))
+                pr=px.line(x=recall,y=precision,labels={'x':'Recall','y':'Precision'},color_discrete_sequence=[BLUE])
+                pr.add_hline(y=truth.mean(),line_dash='dash',line_color=GOLD)
                 plot(roc,container=a,alt=f'True and false positive rates for {classes[1]} across thresholds.')
                 plot(pr,container=b,alt=f'Precision and recall for {classes[1]} across thresholds.')
             st.caption(f'ROC AUC treats {classes[1]!r} as the positive class and uses predicted probabilities, or decision scores when probabilities are unavailable. Log loss is shown only for models with predicted probabilities.')
@@ -712,6 +701,3 @@ if S.project:
         if S.get('project_save_error'):st.warning('Unsaved changes: '+S.project_save_error)
     with archive_slot.container():
         archive_controls()
-
-with activity_placeholder.container():
-    activity_panel()
