@@ -2,7 +2,11 @@
 
 ## Daily demand
 
-`daily_demand.csv` contains 365 simulated days in 2025. Units combine a rising trend, day-of-week effects, three-day promotional lifts and random noise. The promotion flag represents a plan known in advance for ARIMAX. The default forecasts use only date and units.
+`daily_demand.csv` contains 365 simulated days in 2025. Units combine a rising trend, day-of-week effects, three-day promotional lifts and random noise. The promotion flag represents a plan known in advance for SARIMAX. The default forecasts use only date and units.
+
+## Airline passengers
+
+`airline_passengers.csv` contains 144 monthly totals of international airline passengers, in thousands, from January 1949 to December 1960. Source: Box and Jenkins, series G. It is the example in Lecture 3, with a clear trend and yearly seasonality.
 
 ## Scikit-learn bundled datasets
 

@@ -6,25 +6,50 @@ import pandas as pd
 from statsmodels.tsa.arima.model import ARIMA
 from statsmodels.tsa.holtwinters import ExponentialSmoothing
 
-MODELS = {
-    "Naive": "Repeat the most recent observation.",
-    "Seasonal naive": "Repeat the last complete season.",
-    "Drift": "Extend the average change from the first observation to the last.",
-    "Moving average": "Use the mean of the most recent window as a level forecast.",
-    "Simple exponential smoothing": "Estimate the level with more weight on recent observations.",
-    "Holt": "Smooth the level and trend separately.",
-    "Holt-Winters": "Add a repeating seasonal pattern to Holt's trend.",
-    "ARIMA": "Model past values and forecast errors after differencing.",
-    "ARIMAX": "Combine known predictors with ARIMA errors. Predictions depend on the future predictor values you supply.",
-    "SARIMA": "Add seasonal autoregression, differencing and moving-average terms.",
-    "Prophet": "Fit a changing trend and a repeating Fourier seasonal pattern.",
+# Lecture 3 order: simple methods, exponential smoothing, additional models.
+FAMILIES = {
+    "Simple methods": ["Mean", "Naive", "Seasonal naive", "Drift"],
+    "Exponential smoothing": ["Simple exponential smoothing", "Holt", "Holt with damped trend", "Holt-Winters"],
+    "Additional models": ["ARIMA", "SARIMA", "SARIMAX", "Prophet"],
 }
 
-ML_MODELS = {
+MODELS = {
+    "Mean": "Average all past observations with equal weights.",
+    "Naive": "Repeat the last observation.",
+    "Seasonal naive": "Repeat the last value of the same season.",
+    "Drift": "Extend the line through the first and last observations.",
+    "Simple exponential smoothing": "Average all past observations, with higher weights on recent ones. The forecast is flat.",
+    "Holt": "Add a trend to exponential smoothing.",
+    "Holt with damped trend": "Add a trend that fades over time.",
+    "Holt-Winters": "Add a trend and a season.",
+    "ARIMA": "Combine past values and past errors, after taking differences to remove the trend.",
+    "SARIMA": "Add seasonal terms to ARIMA.",
+    "SARIMAX": "Add external variables, such as a promotion, to SARIMA. The forecast needs their future values.",
+    "Prophet": "Decompose the series into a trend, seasonality and holidays. This app fits the trend and one season, without holidays.",
+}
+
+FORMULAS = {
+    "Mean": r"\hat{y}_{T+h} = \frac{y_1 + \cdots + y_T}{T}",
+    "Naive": r"\hat{y}_{T+h} = y_T",
+    "Seasonal naive": r"\hat{y}_{T+h} = y_{T+h-m} \quad (h \le m)",
+    "Drift": r"\hat{y}_{T+h} = y_T + h\,\frac{y_T - y_1}{T-1}",
+    "Simple exponential smoothing": r"\hat{y}_{t+1} = \alpha\, y_t + (1-\alpha)\,\hat{y}_t",
+    "Holt": r"\hat{y}_{t+h} = \ell_t + h\, b_t",
+    "Holt with damped trend": r"\hat{y}_{t+h} = \ell_t + (\phi + \phi^2 + \cdots + \phi^h)\, b_t, \quad 0 < \phi < 1",
+    "Holt-Winters": r"\hat{y}_{t+h} = \ell_t + h\, b_t + s_{t+h-m} \quad (h \le m)",
+    "ARIMA": r"y_t = c + \phi_1 y_{t-1} + \cdots + \phi_p y_{t-p} + \theta_1 e_{t-1} + \cdots + \theta_q e_{t-q} + e_t",
+    "Prophet": r"y(t) = g(t) + s(t) + h(t) + \varepsilon_t",
+}
+
+# Working methods that Lecture 3 does not cover. The app does not offer them.
+HIDDEN_MODELS = {
+    "Moving average": "Use the mean of the most recent window as a level forecast.",
     "Ridge regression": "Learn a regularized linear combination of recent observations.",
     "Random forest": "Average decision trees trained on past demand.",
     "Gradient boosting": "Fit successive trees to correct errors in lag-based predictions.",
 }
+
+ALPHAS = np.arange(1, 101) / 100
 
 
 @dataclass(frozen=True)
@@ -34,7 +59,7 @@ class Settings:
     order: tuple = (1, 1, 1)
     seasonal: tuple = (1, 0, 0)
     flexibility: float = 0.05
-    damped: bool = False
+    alpha: float | None = None  # None: keep the value with the smallest squared errors
 
 
 def prepare(frame, date, target):
@@ -97,6 +122,42 @@ def recursive(y, n, name, window):
     return history[-n:]
 
 
+def ses(y, alphas):
+    """Next forecast and one-step RMSE for each alpha, starting from the first observation."""
+    alphas = np.asarray(alphas, dtype=float)
+    values = np.asarray(y, dtype=float)
+    prediction = np.full(len(alphas), values[0])
+    squared = np.zeros(len(alphas))
+    for i, value in enumerate(values):
+        if i:  # The first forecast is the starting value, so it has no error to count.
+            squared += (value - prediction) ** 2
+        prediction = alphas * value + (1 - alphas) * prediction
+    return prediction, np.sqrt(squared / max(len(values) - 1, 1))
+
+
+def best_alpha(y):
+    return float(ALPHAS[np.argmin(ses(y, ALPHAS)[1])])
+
+
+def smoothing_fit(y, name, season):
+    return ExponentialSmoothing(y, trend="add", damped_trend=name == "Holt with damped trend",
+                                seasonal="add" if name == "Holt-Winters" else None,
+                                seasonal_periods=season if name == "Holt-Winters" else None).fit()
+
+
+def smoothing_parameters(y, name, cfg):
+    """Smoothing parameters in the lecture's notation."""
+    if name == "Simple exponential smoothing":
+        return {"α (level)": cfg.alpha if cfg.alpha is not None else best_alpha(y)}
+    params = smoothing_fit(y, name, cfg.season).params
+    result = {"α (level)": params["smoothing_level"], "β (trend)": params["smoothing_trend"]}
+    if name == "Holt with damped trend":
+        result["φ (damping)"] = params["damping_trend"]
+    if name == "Holt-Winters":
+        result["γ (season)"] = params["smoothing_seasonal"]
+    return result
+
+
 def arimax_inputs(x, history, dates):
     if x is None or x.empty:
         raise ValueError("Select at least one predictor known in advance.")
@@ -112,11 +173,13 @@ def arimax_inputs(x, history, dates):
 def forecast(y, n, name, cfg, x=None):
     dates = future_dates(y, n)
     s = cfg.season
-    if name in ("Seasonal naive", "Holt-Winters", "SARIMA", "Prophet") and len(y) < 2 * s:
+    if name in ("Seasonal naive", "Holt-Winters", "Prophet") and len(y) < 2 * s:
         raise ValueError("Use at least two full seasons in the first training window.")
     if name in ("Moving average", "Ridge regression", "Random forest", "Gradient boosting") and cfg.window >= len(y):
         raise ValueError("Shorten the lag window to less than the training length.")
-    if name == "Naive":
+    if name == "Mean":
+        result = np.repeat(y.mean(), n)
+    elif name == "Naive":
         result = np.repeat(y.iloc[-1], n)
     elif name == "Seasonal naive":
         result = np.resize(y.values[-s:], n)
@@ -124,22 +187,23 @@ def forecast(y, n, name, cfg, x=None):
         result = y.iloc[-1] + np.arange(1, n + 1) * (y.iloc[-1] - y.iloc[0]) / (len(y) - 1)
     elif name == "Moving average":
         result = np.repeat(y.tail(cfg.window).mean(), n)
-    elif name in ("Simple exponential smoothing", "Holt", "Holt-Winters"):
-        trend = name != "Simple exponential smoothing"
-        model = ExponentialSmoothing(y, trend="add" if trend else None,
-                                     damped_trend=trend and cfg.damped,
-                                     seasonal="add" if name == "Holt-Winters" else None,
-                                     seasonal_periods=s)
-        result = model.fit().forecast(n)
-    elif name in ("ARIMA", "ARIMAX", "SARIMA"):
-        train_x, future_x = arimax_inputs(x, y.index, dates) if name == "ARIMAX" else (None, None)
-        seasonal = (*cfg.seasonal, s) if name == "SARIMA" else (0, 0, 0, 0)
-        if name == "SARIMA":
+    elif name == "Simple exponential smoothing":
+        alpha = cfg.alpha if cfg.alpha is not None else best_alpha(y)
+        result = np.repeat(ses(y, [alpha])[0], n)
+    elif name in ("Holt", "Holt with damped trend", "Holt-Winters"):
+        result = smoothing_fit(y, name, s).forecast(n)
+    elif name in ("ARIMA", "SARIMA", "SARIMAX"):
+        train_x, future_x = arimax_inputs(x, y.index, dates) if name == "SARIMAX" else (None, None)
+        seasonal = (0, 0, 0, 0)
+        if name == "SARIMA" and not any(cfg.seasonal):
+            raise ValueError("Choose a seasonal term or use ARIMA.")
+        if name != "ARIMA" and any(cfg.seasonal):
             ar, diff, ma = cfg.seasonal
-            if not any(cfg.seasonal):
-                raise ValueError("Choose a seasonal term or use ARIMA.")
+            if len(y) < 2 * s:
+                raise ValueError("Use at least two full seasons in the first training window.")
             if (max(ar, ma) + diff) * s > 120:
                 raise ValueError("Reduce the seasonal order or use Prophet for long cycles.")
+            seasonal = (*cfg.seasonal, s)
         model = ARIMA(y, exog=train_x, order=cfg.order, seasonal_order=seasonal).fit(low_memory=True)
         result = model.forecast(n, exog=future_x)
     elif name == "Prophet":
