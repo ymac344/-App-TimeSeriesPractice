@@ -2,6 +2,8 @@
 
 ModelPractice is a Streamlit app for learning regression and classification without writing code. It was developed for **OMG411 Supply Chain Analytics** at the University of Rochester’s Simon Business School.
 
+**[Launch ModelPractice on Streamlit](https://modelpractice.streamlit.app/)**
+
 ## Try a first project
 
 1. **Choose a prediction problem.** Create a project and upload a CSV or Excel file. To try the [simulated shipments dataset](data/regression_shipments.csv), select `shipping_cost` as the target and **Regression** as the task.
