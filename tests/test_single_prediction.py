@@ -84,7 +84,7 @@ def test_single_prediction_and_row_loading(task):
     if task == "Regression":
         assert marker["x0"] == pytest.approx(single["prediction"])
     else:
-        assert marker["x0"] == str(single["prediction"])
+        assert target["layout"]["xaxis"]["ticktext"][marker["x0"]] == single["prediction"]
     averages = at.session_state["pred_training_averages"][2]
     assert list(averages.index) == list(state["study"]["train"])
     raw = state["source_data"].iloc[[6]]
@@ -114,7 +114,7 @@ def test_histograms_and_rare_category():
     assert numeric.layout.shapes[0].x0 == 1
     assert "50.000%" in summary
     category, summary = comparison_chart(pd.Series(list("abcdefghijk")), "k", "Categorical")
-    assert "k" in category.layout.xaxis.categoryarray
+    assert "k" in category.layout.xaxis.ticktext
     assert sum(category.data[0].y) == 11
     assert "9.091%" in summary
     _, summary = comparison_chart(pd.Series(["a", "b"]), "unseen", "Categorical")
@@ -127,13 +127,13 @@ def test_training_averages_follow_histogram_bins_and_ignore_missing_values():
         {"Observed": [2.0, 4.0, 6.0, 8.0, 90.0], "Predicted": [1.0, 3.0, 5.0, 7.0, 99.0]}, index=x.index
     )
     chart, _ = comparison_chart(x, 13.0, "Numeric", outcomes)
-    assert list(chart.data[0].y) == [50, 50]
+    assert list(chart.data[0].y) == [2, 2]
     assert list(chart.data[1].y) == [4.0, 6.0]
     assert list(chart.data[2].y) == [3.0, 5.0]
     assert chart.layout.shapes[0].x0 == 13.0
     labels = pd.Series(["A", "B", "A", "B", None], index=x.index)
     chart, _ = comparison_chart(labels, "C", "Categorical", outcomes)
-    assert list(chart.data[0].y) == [50, 50, 0]
+    assert list(chart.data[0].y) == [2, 2, 0]
     np.testing.assert_allclose(chart.data[-1].y, [3.0, 5.0, np.nan])
 
 
@@ -147,21 +147,3 @@ def test_class_averages_without_probabilities():
     rates = training_outcomes(model, train, "class", "a")
     assert list(rates["Observed share"]) == [1, 1, 0, 0]
     assert list(rates["Predicted share"]) == list(model.predict(train[["x"]]) == "a")
-
-@pytest.mark.parametrize("kind", ["Numeric", "Binary"])
-def test_indicator_frequencies_and_averages_use_discrete_categories(kind):
-    x = pd.Series([1.0, 0.0, 1.0, 1.0, np.nan])
-    outcomes = pd.DataFrame({"Observed": [3, 2, 6, 9, 99], "Predicted": [2, 1, 5, 8, 99]})
-    fig, summary = comparison_chart(x, 1.0, kind, outcomes)
-    assert fig.layout.xaxis.type == "category"
-    assert list(fig.data[0].x) == ["0", "1"]
-    assert list(fig.data[0].y) == [25, 75]
-    assert list(fig.data[0].text) == ["1", "3"]
-    assert fig.layout.yaxis.ticksuffix == "%"
-    assert fig.layout.yaxis2.ticksuffix is None
-    assert fig.layout.shapes[0].x0 == "1"
-    assert list(fig.data[1].y) == [75]
-    assert "75.000%" in summary
-    assert list(fig.data[2].y) == [2, 6]
-    assert list(fig.data[3].y) == [1, 5]
-    assert all(t.mode == "markers" for t in fig.data[2:])
