@@ -8,7 +8,7 @@ import streamlit as st
 
 from ml_lab.display import dataframe
 from ml_lab.engine import default_config, validate_config
-from ml_lab.feature_steps import DATE_PARTS, FeatureSteps, MATH, SCALERS, binary_labels, filtered_study, parse_dates, lag_preview
+from ml_lab.feature_steps import DATE_PARTS, FeatureSteps, MATH, SCALERS, binary_labels, filtered_study, parse_dates, lag_preview, lag_specs
 from ml_lab.progress import complete, invalidate_from
 
 
@@ -192,7 +192,7 @@ def lag_editor(study, cfg, saved, kinds, locked):
         default=[c for c in default_match if c in options], key=f"cfg_lag_match_{choices.index(time)}",
         placeholder="Choose SKU, store or other IDs",
         disabled=locked, help="Select all columns that identify the same item across periods. Leave empty only for one series with unique times. Uncheck these inputs above to use them only for matching.")
-    st.caption("Each time and ID combination must be unique. A lag of 1 looks for the same IDs in the preceding distinct period. A missing match leaves a gap, including the first period.")
+    st.caption("Each time and ID combination must be unique. A lag of 1 looks for the same IDs in the preceding distinct period. Choosing 2 periods creates both lag 1 and lag 2. Missing matches follow the selected missing-value rule.")
     if not (set(kinds) - set(match) - {time}):
         st.info("Leave at least one column available as a lag source.")
     def require_input(name):
@@ -203,26 +203,32 @@ def lag_editor(study, cfg, saved, kinds, locked):
         return cfg["feature_rules"][name]
 
     scores = {}
+    first_source = True
     for i, (source, kind) in enumerate(kinds.items()):
         if source == time or source in match:
             continue
+        if not first_source:
+            st.html('<hr style="border:0;border-top:1px dashed #8296b8;margin:4px 0">')
+        first_source = False
         key = f"cfg_lag_{i}"
         original = prior.get(source, {})
         check, number, fill = st.columns([1.5, 1, 1.5], vertical_alignment="center")
         title = re.sub(r"([\\`*_{}\[\]()#+.!|$<>~])", r"\\\1", source)
         if not check.checkbox(title, value=bool(original), key=key + "_use", disabled=locked,
-                              help="Create a separate lagged predictor. The checkbox above controls whether the current value is also included."):
+                              help="Create one predictor for each earlier period. The checkbox above controls whether the current value is also included."):
             continue
         periods = number.number_input("Periods back", min_value=1, max_value=len(study["train"])-1,
                                       value=original.get("periods", 1), step=1, key=key + "_periods", disabled=locked,
-                                      help="For a lag of 2, look up the same IDs two distinct periods earlier. This adds one column.")
+                                      help="Choose 2 to add both the previous period and the period before it for the same IDs.")
         require_input(time)
         for column in match:
             require_input(column)
         rule = require_input(source)
         name = f"{source}_lag_{periods}"
         lag = dict(name=name, time=time, match=match, periods=periods, kind=kind, steps=[])
-        fills = ["Keep missing", "Most frequent"]
+        if not locked or original.get("cumulative"):
+            lag["cumulative"] = True
+        fills = ["Exclude row", "Keep missing", "Most frequent"]
         if kind == "Numeric":
             fills += ["Median", "Mean", "Zero"]
         elif kind == "Binary":
@@ -240,10 +246,11 @@ def lag_editor(study, cfg, saved, kinds, locked):
         lag["missing"] = fill.selectbox(
             "Missing lag values", fills, index=fills.index(default) if default in fills else 0,
             key=key + "_fill", disabled=locked,
-            help="The first rows have no earlier observation. Keep those gaps or fill them using this rule, fitted separately in each training fold.")
+            help="Exclude a row if any requested lag is missing, or choose how to fill the gaps. Earlier observations still supply history.")
         rule["lag"] = lag
-        check.text(name)
-        scores[name] = check.empty()
+        for _, spec in lag_specs({source: rule}):
+            check.text(spec["name"])
+            scores[spec["name"]] = check.empty()
     return scores
 
 
@@ -355,12 +362,12 @@ def feature_editor(study, save_project, go_stage):
             builder = FeatureSteps(cfg["numeric"], cfg["categorical"], cfg["feature_rules"],
                                    cfg["formulas"], cfg["missing_rules"])
             selected = filtered_study(study, cfg, ("train", "val", "test"))
-            preview = builder.fit_transform(study["data"].iloc[selected["train"]])
+            preview = builder.fit_transform(selected["data"].iloc[selected["train"]])
         except (ValueError, TypeError, OverflowError) as error:
             st.error(f"Pipeline unchanged. {error}")
             return
         if lag_scores:
-            state.cfg_lag_preview, state.cfg_lag_counts = lag_preview(builder.fitted_, cfg["feature_rules"])
+            state.cfg_lag_preview, state.cfg_lag_counts = lag_preview(selected.get("lag_histories", {}).get("train", builder.fitted_), cfg["feature_rules"])
         state.cfg_formula_scores = {
             item["name"]: association_html(preview[item["name"]], train.loc[preview.index, study["target"]], "Numeric", study["task"])
             for item in cfg["formulas"]}
@@ -392,7 +399,7 @@ def feature_editor(study, save_project, go_stage):
                 st.success("Time and matching columns uniquely identify all retained rows.")
                 for column, matched in state.cfg_lag_counts.items():
                     st.text(f"{column} · {matched:,} matched · {len(state.cfg_lag_preview) - matched:,} unmatched training rows")
-                st.caption("Training rows before imputation. A blank matched period means there was no earlier row for these IDs. A matched period with a blank value means the source itself was missing.")
+                st.caption("Training rows before lag exclusions and imputation. A blank matched period means there was no earlier row for these IDs. A matched period with a blank value means the source itself was missing.")
                 dataframe(state.cfg_lag_preview, hide_index=True, width="stretch", height=260)
         for name, score in state.get("cfg_formula_scores", {}).items():
             if name in lag_scores:

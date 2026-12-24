@@ -151,7 +151,8 @@ if work.get('graph_draft'):
 if study is not None and work.get('config'):
     preview_pipeline=make_pipeline(work['config'],study['task'],'Baseline',{},study['seed'])[:-1]
     try:
-        preview_rows=study['data'].iloc[filtered_study(study,work['config'],('train',))['train']]
+        selected=filtered_study(study,work['config'],('train',))
+        preview_rows=selected['data'].iloc[selected['train']]
         transformed=preview_pipeline.fit_transform(preview_rows,preview_rows[study['target']])
         print('Training preview shape:',transformed.shape)
         display(pd.DataFrame(transformed).head())
@@ -163,8 +164,9 @@ if study is not None and work.get('config'):
     pipeline=make_pipeline(record['config'],study['task'],record['name'],record.get('params',{}),study['seed'])
     if record.get('model_parameters'):
         pipeline.named_steps['model'].set_params(**record['model_parameters'])
-    rows=study['data'].iloc[filtered_study(study,record['config'])['train']]
-    return pipeline.fit(rows,rows[study['target']])
+    selected=filtered_study(study,record['config'])
+    rows=selected['data'].iloc[selected['train']]
+    return remember_history(pipeline.fit(rows,rows[study['target']]),selected)
 
 replayed_models={}
 replayed_scores=[]
@@ -179,10 +181,10 @@ if study is not None and work['runs']:
         else: fitted=fit_record(record)
         replayed_models[identifier]=fitted
         selected=filtered_study(study,record['config'])
-        training=study['data'].iloc[selected['train']]
+        training=selected['data'].iloc[selected['train']]
         row={'Experiment':identifier,'Model':record['name'],**{'Training '+key:value for key,value in metrics(fitted,training,training[study['target']],study['task']).items()}}
         if len(study['val']):
-            validation=study['data'].iloc[selected['val']]
+            validation=selected['data'].iloc[selected['val']]
             row.update({'Validation '+key:value for key,value in metrics(fitted,validation,validation[study['target']],study['task']).items()})
         replayed_scores.append(row)
     display(pd.DataFrame(replayed_scores))
@@ -195,9 +197,9 @@ if study is not None and work.get('final'):
     committed=work['final']['candidate']
     final_model=fit_record(committed)
     selected=filtered_study(study,committed['config'],('train','val','test'))
-    development=study['data'].iloc[np.concatenate([selected['train'],selected['val']])]
-    final_model.fit(development,development[study['target']])
-    test=study['data'].iloc[selected['test']]
+    development=selected['data'].iloc[np.concatenate([selected['train'],selected['val']])]
+    remember_history(final_model.fit(development,development[study['target']]),selected,development=True)
+    test=selected['data'].iloc[selected['test']]
     display(pd.DataFrame([{'Result':'Saved final test',**work['final']['metrics']},
         {'Result':'Replayed final test',**metrics(final_model,test,test[study['target']],study['task'])}]))
     print('Selection reasoning:',work['final'].get('reasoning',''))

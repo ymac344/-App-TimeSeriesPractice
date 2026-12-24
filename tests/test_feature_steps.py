@@ -179,3 +179,53 @@ def test_duplicate_id_and_period_across_splits_rejected():
     study["data"].loc[59,"week"] = 1
     with pytest.raises(ValueError,match="duplicate combinations"):
         validate_config(study,cfg)
+
+
+@pytest.mark.parametrize("evaluation", ["Validation set", "Cross-validation"])
+def test_cumulative_lags_exclude_incomplete_rows_without_losing_history(evaluation):
+    from ml_lab.artifacts import predict_batch
+    from ml_lab.feature_steps import filtered_study
+    from ml_lab.archive import build_archive
+    from ml_lab.portable import read_project
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    frame = pd.DataFrame({"week": np.arange(100), "price": np.arange(100, dtype=float), "y": np.arange(100)})
+    frame.loc[8, "price"] = np.nan
+    study = split_study(frame, "y", "Regression", split_strategy="Sequential", evaluation=evaluation)
+    cfg = default_config(study)
+    rules = {c: dict(input_only=True, steps=[], missing="Keep missing") for c in ("week", "price")}
+    rules["price"]["lag"] = dict(time="week", match=[], name="price_lag_2", periods=2,
+                                 cumulative=True, kind="Numeric", steps=[], missing="Exclude row")
+    cfg.update(graph=None, feature_rules=rules, formulas=[])
+    split = filtered_study(study, cfg, ("train", "val", "test"))
+    assert set(study["train"]) - set(split["train"]) == {0, 1, 9, 10}
+    np.testing.assert_array_equal(split["val"], study["val"])
+    np.testing.assert_array_equal(split["test"], study["test"])
+    run = train_search(study, cfg, "Linear / logistic", {})
+    run.update(id="R01", label="Test", note="")
+    builder = run["pipeline"].named_steps["features"]
+    assert list(builder.get_feature_names_out()) == ["price_lag_1", "price_lag_2"]
+    values = builder.transform(frame.iloc[[2, 11]])
+    assert values.values.tolist() == [[1, 0], [10, 9]]
+    assert len(builder.fitted_["lag_history"]["week"]) == len(study["train"])
+    final = final_fit(study, run)
+    meta = manifest(study, final)
+    model, _ = load_bundle(export_bundle(final["pipeline"], meta))
+    assert model.named_steps["features"].transform(frame.iloc[[80]]).values.tolist() == [[79, 78]]
+    new = pd.DataFrame({"week":[80,81,82,83], "price":[np.nan,81.,82.,83.]})
+    scored = predict_batch(model, meta, new)
+    assert list(scored.index) == [0, 3]
+    assert "price_lag_1" not in scored
+    assert predict_batch(model, meta, frame.iloc[[0]]).empty
+    state = dict(study=study, config=cfg, source_data=frame, runs=[run], final=final)
+    payload, notes = build_archive({"name": "Lag test"}, state, [], {})
+    assert not notes
+    with ZipFile(BytesIO(payload)) as z:
+        train = pd.read_csv(z.open("data/preprocessed/train.csv"))
+        test = pd.read_csv(z.open("data/preprocessed/test.csv"))
+        assert list(train.study_row) == list(split["train"])
+        assert list(train.price_lag_2[:2]) == [0, 1]
+        assert list(test.price_lag_1[:2]) == [79, 80]
+    _, restored=read_project(payload)
+    np.testing.assert_allclose(restored["final"]["pipeline"].predict(frame.iloc[study["test"]]), final["predictions"])

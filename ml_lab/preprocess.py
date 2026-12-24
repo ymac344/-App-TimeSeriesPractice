@@ -9,7 +9,7 @@ import json
 import pandas as pd
 
 from ml_lab.engine import make_pipeline
-from ml_lab.feature_steps import eligible_rows
+from ml_lab.feature_steps import prepare_rows
 from ml_lab.missing import replace_markers
 
 
@@ -18,11 +18,12 @@ def transform_splits(raw, settings):
     target = settings["target"]
     transformer = make_pipeline(cfg, settings["task"], "Baseline", {}, settings["seed"])[:-1]
     results = {}
+    history = None
     for part in ("train", "validation", "test"):
         if part not in raw:
             continue
         frame = replace_markers(raw[part], cfg.get("missing_rules"))
-        frame = frame.loc[eligible_rows(frame, cfg)]
+        frame, history = prepare_rows(frame, cfg, history)
         if frame.empty:
             raise ValueError(f"No {part} rows remain after applying the missing-value rules.")
         if part == "train":

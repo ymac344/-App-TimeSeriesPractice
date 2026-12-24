@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 from sklearn.base import clone
 from ml_lab.engine import MAX_COLUMNS, MAX_ROWS, make_pipeline, validate_config
-from ml_lab.feature_steps import filtered_study
+from ml_lab.feature_steps import filtered_study, remember_history
 from ml_lab.graph import compile_graph, validate_graph
 from ml_lab.search import parameter_specs
 from ml_lab.drafts import PREFIXES
@@ -183,16 +183,17 @@ def rebuild(state, meta):
             raise ValueError("Unsupported model parameters.")
         model = make_pipeline(cfg, study["task"], run["name"], {}, study["seed"])
         model.named_steps["model"].set_params(**params)
-        train = study["data"].iloc[filtered_study(study, cfg)["train"]]
-        run["pipeline"] = model.fit(train, train[study["target"]])
+        split = filtered_study(study, cfg)
+        train = split["data"].iloc[split["train"]]
+        run["pipeline"] = remember_history(model.fit(train, train[study["target"]]), split)
     if state.get("final"):
         final = state["final"]
         key = final.pop("run_id")
         run = next(r for r in state["runs"] if r["id"] == key)
         split = filtered_study(study, run["config"], ("train", "val", "test"))
-        dev = study["data"].iloc[np.concatenate([split["train"], split["val"]])]
+        dev = split["data"].iloc[np.concatenate([split["train"], split["val"]])]
         final.update(
-            candidate=run, reference=dev, pipeline=clone(run["pipeline"]).fit(dev, dev[study["target"]])
+            candidate=run, reference=dev, pipeline=remember_history(clone(run["pipeline"]).fit(dev, dev[study["target"]]), split, development=True)
         )
     return state
 

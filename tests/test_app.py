@@ -21,6 +21,10 @@ def stage(at,index):
 def test_full_regression_workflow_and_lock():
     from ml_lab.sample import sample_data
     at=uploaded_app(sample_data());healthy(at)
+    about = next(e for e in at.sidebar.expander if e.label == "About the app")
+    details = " ".join(m.value for m in about.markdown)
+    assert all(s in details for s in ("OMG411", "Supply Chain Analytics", "University of Rochester",
+                                       "Simon Business School", "Yaron Shaposhnik", "Licensing"))
     click(at,'Create study')
     assert [m.value for m in at.metric]==['540','180','180']
     downloads={d.label for d in at.download_button}
@@ -542,13 +546,15 @@ def test_lag_only_model_and_sidebar_log():
     at.selectbox(key="cfg_lag_time").set_value("period").run()
     healthy(at)
     at.checkbox(key="cfg_lag_1_use").check().run()
+    assert at.selectbox(key="cfg_lag_1_fill").value == "Exclude row"
     at.number_input(key="cfg_lag_1_periods").set_value(2)
     at.selectbox(key="cfg_lag_1_fill").set_value("Zero")
     click(at, "Apply pipeline")
     preview = at.session_state["cfg_feature_preview"]
-    assert list(preview) == ["price_lag_2"]
+    assert list(preview) == ["price_lag_1", "price_lag_2"]
     history = at.session_state["cfg_lag_preview"]
     assert history.period.is_monotonic_increasing
+    assert history.price_lag_1.equals(history.price.shift(1))
     assert history.price_lag_2.equals(history.price.shift(2))
     study = at.session_state["study"]
     training = study["data"].iloc[study["train"]]

@@ -4,7 +4,7 @@ import json
 import time
 import warnings
 import numpy as np
-from ml_lab.feature_steps import filtered_study
+from ml_lab.feature_steps import filtered_study, remember_history
 import pandas as pd
 from sklearn.base import clone
 from scipy.stats import randint, uniform, loguniform
@@ -121,6 +121,7 @@ def train_search(study,cfg,name,grid,method='Grid search',n_iter=10,sampling=Non
         if not np.isfinite(search.best_score_):raise ValueError('No candidate produced a valid evaluation score. Review parameter values and preprocessing.')
         best_params=plain_values(search.best_params_)
         model=clone(pipeline).set_params(**best_params).fit(train,train[target])
+    remember_history(model, study)
     results=search.cv_results_;best=int(search.best_index_);sign=-1 if task=='Regression' else 1
     records=[]
     for i,params in enumerate(results['params']):

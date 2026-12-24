@@ -165,17 +165,82 @@ def eligible_rows(frame, cfg):
     return keep
 
 
+def lag_specs(rules):
+    """Expand a depth into individual lag columns. Legacy runs keep their single offset."""
+    for source, request in lag_requests(rules).items():
+        depth = request["periods"]
+        if not isinstance(depth, int) or not 1 <= depth <= 10000:
+            raise ValueError("Periods back must be a positive integer within the dataset size.")
+        if request.get("cumulative"):
+            for offset in range(1, depth + 1):
+                yield source, dict(request, periods=offset, name=f"{source}_lag_{offset}")
+        else:
+            yield source, request
+
+
+def excludes_lags(rules):
+    return any(spec["missing"] == "Exclude row" for spec in lag_requests(rules).values())
+
+
+def prepare_rows(frame, cfg, history=None, *, batch=False):
+    """Calculate raw lags before dropping rows. Excluded rows can still provide history."""
+    frame = frame.iloc[eligible_rows(frame, cfg)]
+    rules = cfg.get("feature_rules", {})
+    if frame.empty or not excludes_lags(rules):
+        return frame, history
+    base = FeatureBuilder(cfg["numeric"], cfg["categorical"],
+                          missing_rules=cfg.get("missing_rules"))._base(frame)
+    if batch:
+        values = ordered_lags(base, rules, history, False)
+    else:
+        if history:
+            previous = pd.DataFrame(history["lag_history"])
+            base = pd.concat([previous, base[list(previous.columns)]], ignore_index=True)
+        history = {}
+        values = ordered_lags(base, rules, history, True)
+    keep = np.ones(len(frame), dtype=bool)
+    columns = {}
+    for _, spec in lag_specs(rules):
+        name = spec["name"]
+        raw = values[name].iloc[-len(frame):].set_axis(frame.index)
+        columns[name] = raw
+        if spec["missing"] == "Exclude row":
+            valid = parse_dates(raw) if "date_parts" in spec else raw
+            keep &= valid.notna().to_numpy()
+    enriched = pd.concat([frame, pd.DataFrame(columns, index=frame.index)], axis=1)
+    return enriched.iloc[keep], history
+
+
+def remember_history(model, study, development=False):
+    """Retain raw predecessor inputs even when those rows could not be scored."""
+    histories = study.get("lag_histories", {})
+    history = histories.get("val") if development else None
+    history = history or histories.get("train")
+    if history:
+        model.named_steps["features"].fitted_.update(history)
+    return model
+
+
 def filtered_study(study, cfg, parts=("train", "val")):
     """Keep the original positions and split membership for each experiment."""
     result = study.copy()
+    history = None
+    enriched = []
     for part in parts:
         ids = np.asarray(study[part], dtype=int)
         if not len(ids):
             continue
-        mask = eligible_rows(study["data"].iloc[ids], cfg)
-        result[part] = ids[mask]
-        if not mask.any():
+        rows, history = prepare_rows(study["data"].iloc[ids], cfg, history)
+        if rows.empty:
             raise ValueError(f"Missing-value rules exclude every row in {part}.")
+        result[part] = rows.index.to_numpy(dtype=int)
+        if history:
+            enriched.append(rows.iloc[:, len(study["data"].columns):])
+            if part != "test":
+                result.setdefault("lag_histories", {})[part] = history
+    if enriched:
+        lags = pd.concat(enriched).reindex(study["data"].index)
+        result["data"] = pd.concat([study["data"], lags], axis=1)
     return result
 
 
@@ -235,8 +300,10 @@ def ordered_lags(base, rules, fitted, fitting):
         keep = ~pd.MultiIndex.from_frame(previous).isin(pd.MultiIndex.from_frame(keys))
         keys = pd.concat([previous.loc[keep], keys], ignore_index=True)
         combined = pd.concat([history.loc[keep], base[list(history)]], ignore_index=True)
+    if sum(r["periods"] if r.get("cumulative") else 1 for r in requests.values()) * len(keys) > 5_000_000:
+        raise ValueError("Too many lagged values. Choose fewer periods or features.")
     lagged, positions = {}, {}
-    for source, request in requests.items():
+    for source, request in lag_specs(rules):
         periods = request["periods"]
         if not isinstance(periods, int) or periods < 1:
             raise ValueError("Periods back must be a positive integer.")
@@ -257,7 +324,7 @@ def lag_preview(fitted, rules):
     time = first["time"]
     keys, _ = lag_keys(history, time, first.get("match", []), fitted["lag_order"])
     counts = {}
-    for source, request in requests.items():
+    for source, request in lag_specs(rules):
         index = lag_positions(keys, request["periods"])
         counts[request["name"]] = int((index >= 0).sum())
         label = f"Matched period (lag {request['periods']})"
@@ -281,12 +348,21 @@ class FeatureSteps(FeatureBuilder):
             self.fitted_ = {}
         inputs, outputs = {}, {}
         specs = [(c, self.rules[c]) for c in self.numeric + self.categorical]
-        lagged = ordered_lags(base, self.rules, self.fitted_, fitting)
-        for source, rule in self.rules.items():
-            if "lag" in rule:
-                lag = rule["lag"]
-                base[lag["name"]] = lagged[lag["name"]]
-                specs.append((lag["name"], lag))
+        lags = list(lag_specs(self.rules))
+        prepared = excludes_lags(self.rules) and all(spec["name"] in X for _, spec in lags)
+        if prepared:
+            # These raw values were matched before exclusion and fold assignment.
+            if fitting:
+                first = lags[0][1]
+                columns = [first["time"], *first.get("match", []), *lag_requests(self.rules)]
+                _, self.fitted_["lag_order"] = lag_keys(base, first["time"], first.get("match", []))
+                self.fitted_["lag_history"] = base[columns].to_dict("list")
+            lagged = X
+        else:
+            lagged = ordered_lags(base, self.rules, self.fitted_, fitting)
+        for _, lag in lags:
+            base[lag["name"]] = lagged[lag["name"]]
+            specs.append((lag["name"], lag))
         for name, spec in specs + [(f["name"], f) for f in self.formulas]:
             if spec.get("input_only"):
                 continue

@@ -4,7 +4,7 @@ import json
 import time
 import warnings
 import numpy as np
-from ml_lab.feature_steps import filtered_study, lag_keys, lag_requests, parse_dates
+from ml_lab.feature_steps import filtered_study, lag_keys, lag_requests, lag_specs, parse_dates, remember_history
 import pandas as pd
 from sklearn.base import clone
 from sklearn.compose import ColumnTransformer
@@ -177,7 +177,7 @@ def validate_config(study, cfg):
             time, match = first['time'], first.get('match', [])
             if time in match or len(set(match)) != len(match) or set(match) - set(features):
                 raise ValueError('Choose distinct matching columns separate from the temporal feature.')
-        for source, lag in requests.items():
+        for source, lag in lag_specs(rules):
             if lag['time'] != time or lag.get('match', []) != match or source in match:
                 raise ValueError('Use the same time and matching columns for all lagged features, separate from their sources.')
             if lag['time'] not in features or lag['time'] == source:
@@ -301,7 +301,7 @@ def train_candidate(study,cfg,name,params,folds=5,repeats=1):
         warnings.simplefilter('always')
         scores=cross_validate(pipeline,train,train[target],cv=cv_splits(study,folds,repeats),scoring=scoring,error_score='raise')['test_score']
         if task=='Regression':scores=-scores
-        pipeline.fit(train,train[target])
+        remember_history(pipeline.fit(train,train[target]), study)
     return dict(name=name,params=dict(params),config=json.loads(json.dumps(cfg)),pipeline=pipeline,
                 train_metrics=metrics(pipeline,train,train[target],task),val_metrics=metrics(pipeline,val,val[target],task),
                 cv_scores=scores.tolist(),cv_metric='MAE' if task=='Regression' else 'Balanced accuracy',folds=folds,repeats=1 if study['group'] else repeats,
@@ -314,6 +314,7 @@ def final_fit(study,candidate):
     dev=study['data'].iloc[np.concatenate([study['train'],study['val']])]
     test=study['data'].iloc[study['test']]
     model=clone(candidate['pipeline']).fit(dev,dev[study['target']])
+    remember_history(model, study, development=True)
     baseline=make_pipeline(candidate['config'],study['task'],'Baseline',{},study['seed']).fit(dev,dev[study['target']])
     return dict(pipeline=model,metrics=metrics(model,test,test[study['target']],study['task']),
                 baseline_metrics=metrics(baseline,test,test[study['target']],study['task']),

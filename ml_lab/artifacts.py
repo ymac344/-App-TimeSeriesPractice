@@ -5,7 +5,7 @@ import platform
 import zipfile
 from datetime import datetime, timezone
 import numpy as np
-from ml_lab.feature_steps import eligible_rows, filtered_study
+from ml_lab.feature_steps import prepare_rows, filtered_study
 import pandas as pd
 import sklearn
 import skops
@@ -101,8 +101,10 @@ def checked_load_skops(payload):
 def predict_batch(model,meta,frame):
     missing=set(meta['features'])-set(frame)
     if missing:raise ValueError('Missing required columns: '+', '.join(sorted(missing)))
-    frame = frame.iloc[eligible_rows(frame, meta.get("config", {}))]
-    out=frame.copy()
+    history = getattr(model.named_steps["features"], "fitted_", None)
+    raw = frame
+    frame, _ = prepare_rows(raw[meta['features']].reset_index(drop=True), meta.get("config", {}), history, batch=True)
+    out = raw.iloc[frame.index].copy()
     if out.empty:
         return out.assign(prediction=pd.Series(dtype=float))
     out['prediction']=model.predict(frame)

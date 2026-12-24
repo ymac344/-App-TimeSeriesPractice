@@ -103,6 +103,15 @@ with st.sidebar:
             save_project('Manual workflow snapshot')
         status_slot=icon_column.empty()
         archive_slot=st.empty()
+    with st.expander('About the app', icon=':material/info:'):
+        st.markdown('**ModelPractice**')
+        st.caption('An interactive lab for building, comparing, and interpreting machine learning models.')
+        st.markdown('**OMG411 · Supply Chain Analytics**')
+        st.write('University of Rochester  \nSimon Business School')
+        st.markdown('**Instructor**  \nYaron Shaposhnik')
+        st.markdown('**Licensing**')
+        st.caption('ModelPractice is intended for noncommercial academic use. No software license has been published for the app. Third-party components retain their own licenses.')
+        st.markdown('[Source code](https://github.com/ymac344/ModelPractice) · [Inter font license](https://github.com/ymac344/ModelPractice/blob/main/static/Inter-LICENSE.txt)')
 
 if S.get('_restored_seal'):
     st.info('This study’s final test was already revealed. Its committed workflow was restored to preserve the test lock; earlier snapshots remain in the repository.')
@@ -520,8 +529,8 @@ def pipeline_page():
     if st.button('Continue to model training',type='primary',disabled='pipeline' not in S.completed_steps):go_stage(3)
 
 
-def plot_diagnostics(model,frame,target,task,*,extended=False):
-    pred=model.predict(frame)
+def plot_diagnostics(model,frame,target,task,*,extended=False,predictions=None):
+    pred=model.predict(frame) if predictions is None else predictions
     if task=='Regression':
         vals=pd.DataFrame({'Actual':frame[target].to_numpy(),'Predicted':pred});vals['Residual']=vals.Actual-vals.Predicted
         a,b=st.columns(2)
@@ -611,7 +620,7 @@ def final_page():
     if len(test_ids)!=len(study['test']):
         st.caption(f"Scored {len(test_ids)} of {len(study['test'])} test rows after missing-value exclusions.")
     S['_plot_run']=final['candidate']['id']
-    plot_diagnostics(final['pipeline'],test,study['target'],study['task'])
+    plot_diagnostics(final['pipeline'],test,study['target'],study['task'],predictions=final['predictions'])
     predictions=pd.DataFrame({'row_id':test_ids,'actual':test[study['target']].to_numpy(),'prediction':final['predictions']})
     download_csv('Download final test predictions',predictions,'final_test_predictions.csv')
     if st.button('Continue to prediction',type='primary'):go_stage(6)
