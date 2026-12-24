@@ -113,7 +113,7 @@ with st.sidebar:
         st.markdown('**Instructor**  \n[Yaron Shaposhnik](https://yaronshap.github.io/)')
         st.markdown('**Licensing**')
         st.caption('ModelPractice is released under the [MIT License](https://github.com/ymac344/ModelPractice/blob/main/LICENSE). Third-party components retain their own licenses.')
-        st.markdown('[Source code](https://github.com/ymac344/ModelPractice) · [Inter font license](https://github.com/ymac344/ModelPractice/blob/main/static/Inter-LICENSE.txt)')
+        st.markdown('[Source code](https://github.com/ymac344/ModelPractice)')
 
 if S.get('_restored_seal'):
     st.info('This study’s final test was already revealed. Its committed workflow was restored to preserve the test lock; earlier snapshots remain in the repository.')
