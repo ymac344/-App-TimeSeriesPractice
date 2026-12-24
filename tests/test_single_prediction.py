@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import numpy as np
@@ -66,7 +67,7 @@ def test_single_prediction_and_row_loading(task):
     click(at, "Open selected project")
     assert at.sidebar.radio[0].value == "8 · Predict"
     assert [t.label for t in at.tabs] == ["Single observation", "Batch prediction"]
-    assert len(at.get("plotly_chart")) == 4
+    assert len(at.get("plotly_chart")) == 5
     at.number_input(key="pred_one_row").set_value(7)
     click(at, "Load observation")
     assert at.number_input(key="pred_one_field_0").value == 6.0
@@ -76,16 +77,27 @@ def test_single_prediction_and_row_loading(task):
     click(at, "Predict observation")
     single = at.session_state["single_result"]
     assert "target" not in single["inputs"]
+    plots = at.session_state["report_plots"]
+    target = json.loads(next(v for k, v in plots.items() if "Training target" in k))
+    marker = target["layout"]["shapes"][0]
+    assert marker["line"]["dash"] == "dash"
+    if task == "Regression":
+        assert marker["x0"] == pytest.approx(single["prediction"])
+    else:
+        assert target["layout"]["xaxis"]["ticktext"][marker["x0"]] == single["prediction"]
+    averages = at.session_state["pred_training_averages"][2]
+    assert list(averages.index) == list(state["study"]["train"])
     raw = state["source_data"].iloc[[6]]
     model = state["final"]["pipeline"]
     assert single["prediction"] == model.predict(raw)[0]
     if task == "Classification":
         np.testing.assert_allclose(list(single["probabilities"].values()), model.predict_proba(raw)[0])
     assert "predict" in at.session_state["completed_steps"]
-    assert len(at.sidebar.radio[0].options) == 10
+    assert len(at.sidebar.radio[0].options) == 9
     assert len(at.metric) == 1
     at.number_input(key="pred_one_field_0").set_value(128.0).run()
     assert not at.metric
+    assert any("Predict the observation to mark" in c.value for c in at.caption)
     assert any("Outside the training range" in c.value for c in at.caption)
     click(at, "Predict observation")
     assert at.session_state["single_result"]["inputs"]["price"] == 128.0
@@ -107,3 +119,31 @@ def test_histograms_and_rare_category():
     assert "9.091%" in summary
     _, summary = comparison_chart(pd.Series(["a", "b"]), "unseen", "Categorical")
     assert "absent" in summary
+
+
+def test_training_averages_follow_histogram_bins_and_ignore_missing_values():
+    x = pd.Series([10.0, 20.0, 10.0, 20.0, np.nan], index=[9, 5, 2, 1, 7])
+    outcomes = pd.DataFrame(
+        {"Observed": [2.0, 4.0, 6.0, 8.0, 90.0], "Predicted": [1.0, 3.0, 5.0, 7.0, 99.0]}, index=x.index
+    )
+    chart, _ = comparison_chart(x, 13.0, "Numeric", outcomes)
+    assert list(chart.data[0].y) == [2, 2]
+    assert list(chart.data[1].y) == [4.0, 6.0]
+    assert list(chart.data[2].y) == [3.0, 5.0]
+    assert chart.layout.shapes[0].x0 == 13.0
+    labels = pd.Series(["A", "B", "A", "B", None], index=x.index)
+    chart, _ = comparison_chart(labels, "C", "Categorical", outcomes)
+    assert list(chart.data[0].y) == [2, 2, 0]
+    np.testing.assert_allclose(chart.data[-1].y, [3.0, 5.0, np.nan])
+
+
+def test_class_averages_without_probabilities():
+    from sklearn.svm import SVC
+
+    from ml_lab.prediction_ui import training_outcomes
+
+    train = pd.DataFrame({"x": [1, 2, 3, 4], "class": ["a", "a", "b", "b"]})
+    model = SVC().fit(train[["x"]], train["class"])
+    rates = training_outcomes(model, train, "class", "a")
+    assert list(rates["Observed share"]) == [1, 1, 0, 0]
+    assert list(rates["Predicted share"]) == list(model.predict(train[["x"]]) == "a")

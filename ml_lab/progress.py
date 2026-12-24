@@ -4,7 +4,7 @@ WORKFLOW = [
     ('split','2 · Split & evaluation'),('explore','3 · Explore'),
     ('pipeline','4 · Preprocessing'),('train','5 · Train & compare'),
     ('inspect','6 · Model inspection'),('final','7 · Final test'),
-    ('predict','8 · Predict'),('export','9 · Export')]
+    ('predict','8 · Predict')]
 STAGES=[label for _,label in WORKFLOW]
 
 

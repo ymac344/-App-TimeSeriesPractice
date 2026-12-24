@@ -72,13 +72,9 @@ def test_full_regression_workflow_and_lock():
     assert len(at.session_state['batch_result']['predictions'])==900
     assert 'drift' not in at.session_state['batch_result']
     assert not any('monitor' in d.label.lower() for d in at.download_button)
-    assert any('Export' in label for label in at.sidebar.radio[0].options)
-    assert len(at.get('download_button'))>=3
-    at.session_state['_next_stage']='9 · Export'
-    at.session_state['completed_steps']=at.session_state['completed_steps']+['export']
-    at.run();healthy(at)
-    assert at.sidebar.radio[0].value=='9 · Export'
-    at.download_button(key='export_download_zip').click().run(timeout=120)
+    assert not any('Export' in label for label in at.sidebar.radio[0].options)
+    assert at.sidebar.radio[0].value=='8 · Predict'
+    at.download_button(key='sidebar_download_zip').click().run(timeout=120)
     healthy(at)
     assert any(d.label=='Download project ZIP' for d in at.get('download_button'))
     assert not any(d.label=='Download activity log' for d in at.download_button)

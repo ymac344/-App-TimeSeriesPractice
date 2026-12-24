@@ -29,7 +29,7 @@ In a second terminal run `./run_deployment.sh`, or:
 streamlit run serve_model.py --server.address 127.0.0.1 --server.port 8502
 ```
 
-The main workflow uses project persistence and CSV predictions; the Export screen offers a reloadable ZIP. The separate legacy Prediction Desk at http://localhost:8502 can still open existing compatible model ZIPs through **Launch uploaded model**. Its single-row form uses the model's feature names, numeric types, and categorical reference values. It also accepts CSV/XLSX batches and records predictions with unique prediction IDs.
+The main workflow uses project persistence and CSV predictions; the sidebar offers a reloadable ZIP. The separate legacy Prediction Desk at http://localhost:8502 can still open existing compatible model ZIPs through **Launch uploaded model**. Its single-row form uses the model's feature names, numeric types, and categorical reference values. It also accepts CSV/XLSX batches and records predictions with unique prediction IDs.
 
 ## Project details
 
@@ -62,9 +62,8 @@ Datasets are stored as Parquet; definitions and metadata use JSON; estimators us
 6. **Model inspection** lets you select a trained experiment, examine its errors, rank features by estimated mean absolute SHAP value and plot partial dependence. Validation studies use validation rows. For cross-validation, the fold scores measure held-out performance and the plots describe the candidate fitted on all development rows.
 7. **Final test:** commit one model, refit it on all development rows, and evaluate once on the reserved test. This freezes the study. Compare the original training and validation scores (or the cross-validation mean) with the refitted model and a reference baseline on the test set.
 8. **Predict:** enter a single observation, load a raw row for editing, or upload a batch for CSV predictions.
-9. **Export:** generate and download a project ZIP. The ZIP includes the complete activity log.
 
-The sidebar shows completed screens and the next available step. **Use dataset & configure evaluation** reveals Split & evaluation. **Create study** reveals Explore. Use **Continue to preprocessing** to complete exploration, then apply or generate a pipeline to unlock training. Training unlocks Model inspection. Reviewing a model unlocks Final test. Final evaluation unlocks Predict, and a single or batch prediction unlocks Export. A loaded project opens at the first unfinished step. You can save a ZIP at any point in the sidebar using **Download project ZIP** below **Save workflow now**.
+The sidebar shows completed screens and the next available step. **Use dataset & configure evaluation** reveals Split & evaluation. **Create study** reveals Explore. Use **Continue to preprocessing** to complete exploration, then apply or generate a pipeline to unlock training. Training unlocks Model inspection. Reviewing a model unlocks Final test. Final evaluation unlocks Predict, the last screen. A loaded project opens at the first unfinished step. You can save a ZIP at any point in the sidebar using **Download project ZIP** below **Save workflow now**.
 
 Workflow navigation shows ✓ for completed steps and ↻ for a draft or a completed step that needs review after an upstream change. Undoing a draft restores prior checkmarks. Applying a change leaves affected steps marked until you complete them again. Progress is stored with each workflow.
 
@@ -219,7 +218,9 @@ Implementation references: [scikit-learn common pitfalls](https://scikit-learn.o
 
 In **8 · Predict**, use **Single observation** to enter the raw model inputs or expand **Browse raw observations**. Choose the original row number, starting at 1 after the header, and select **Load observation**. Edit any field and click **Predict observation**. The target is excluded. The model handles derived features, imputation, encoding and scaling. Classification shows probabilities when supported.
 
-Numeric and date histograms compare the current value with eligible training rows. The orange line marks the value, clipped to the nearest edge for outliers. The percentage counts valid training values at or below the input. Category and binary charts highlight the selected category and show its share of training rows. Changing the inputs hides a previous prediction until those values are scored.
+Numeric and date histograms compare the current value with eligible training rows. The orange line marks the value, clipped to the nearest edge for outliers. The percentage counts valid training values at or below the input. Category and binary charts highlight the selected category and show its share of training rows. The lower panel shows the average observed target and average frozen-model prediction for the same training rows in each bin or category. These are in-sample group averages. Unlike partial dependence, groups can also differ in other features. For classification, select a class to compare its observed share with its mean predicted probability or predicted share.
+
+The training target distribution marks the prediction with a dashed line and shows its percentile or class frequency. Changing the inputs hides the previous prediction until those values are scored.
 
 **Batch prediction** accepts raw CSV or XLSX files. Download the input template if needed. The ZIP includes the last single prediction in the report and the last batch in a CSV when available. Monitoring code remains available in `ml_lab/monitoring.py` for future use.
 
@@ -233,7 +234,7 @@ Enable **Neural network (MLP)** under Train & compare. Set the number of hidden 
 
 ### Project ZIP
 
-Choose **Download project ZIP** in the sidebar or on the Export screen. One click saves the workflow and downloads the current archive. Keep the complete archive to reopen it. Extract a separate copy for reading or working in Python. The archive contains the dataset and any reserved test labels, even before model selection ends. Opening those labels early compromises an independent test.
+Choose **Download project ZIP** in the sidebar. One click saves the workflow and downloads the current archive. Keep the complete archive to reopen it. Extract a separate copy for reading or working in Python. The archive contains the dataset and any reserved test labels, even before model selection ends. Opening those labels early compromises an independent test.
 
 | File or directory | Contents |
 |---|---|

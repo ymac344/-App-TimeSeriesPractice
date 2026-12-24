@@ -4,13 +4,13 @@ from ml_lab.progress import STAGES, WORKFLOW, complete, invalidate_from, reset_d
 
 def test_split_change_only_flags_completed_dependents_and_can_be_undone():
     state = {'split_dedup': False}
-    complete(state, 'project', 'dataset', 'split', 'pipeline', 'train', 'export')
+    complete(state, 'project', 'dataset', 'split', 'pipeline', 'train', 'predict')
     remember_controls(state, STAGES[2])
     state['split_dedup'] = True
     actions = []
     sync_controls(state, STAGES[3], actions.append)
     assert actions == ['Autosaved choices']
-    assert review_steps(state) == {'split', 'pipeline', 'train', 'export'}
+    assert review_steps(state) == {'split', 'pipeline', 'train', 'predict'}
     remember_controls(state, STAGES[3])
     del state['split_dedup']
     sync_controls(state, STAGES[2], actions.append)
@@ -29,7 +29,7 @@ def test_new_dataset_clears_choices_and_retains_review_until_each_step_is_done()
     assert review_steps(state) == {key for key, _ in WORKFLOW[2:]}
     invalidate_from(state, 'explore')
     complete(state, 'split', 'explore', 'pipeline')
-    assert review_steps(state) == {'train', 'inspect', 'final', 'predict', 'export'}
+    assert review_steps(state) == {'train', 'inspect', 'final', 'predict'}
 
 
 def test_embedding_checkbox_is_saved_without_marking_model_results_stale():
@@ -66,3 +66,11 @@ def test_restore_honors_saved_progress_even_with_historical_results():
     state['completed_steps'] = ['project','dataset','split','pipeline','train']
     restore_progress(state)
     assert available_stages(state) == STAGES[:7]
+
+
+def test_old_export_snapshot_resumes_at_predict():
+    from ml_lab.progress import available_stages, restore_progress
+    state = dict(project={"name": "Finished"}, completed_steps=[key for key, _ in WORKFLOW] + ["export"])
+    restore_progress(state)
+    assert available_stages(state)[-1] == "8 · Predict"
+    assert "export" not in state["completed_steps"]

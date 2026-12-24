@@ -20,7 +20,7 @@ from ml_lab.artifacts import manifest, predict_batch
 from ml_lab.graph_ui import graph_builder
 from ml_lab.feature_ui import feature_editor
 from ml_lab.training_ui import training_page, inspection_page
-from ml_lab.export_ui import archive_controls, export_page
+from ml_lab.export_ui import archive_controls
 from ml_lab.prediction_ui import single_prediction
 from ml_lab.drafts import sync_controls, remember_controls, review_steps, clear_drafts
 from ml_lab.progress import WORKFLOW, STAGES, complete, invalidate_from, reset_dataset, inferred_progress, available_stages
@@ -52,7 +52,6 @@ if 'completed_steps' not in S:S.completed_steps=inferred_progress(S)
 if '_next_stage' in S:S['stage']=S.pop('_next_stage')
 else:S['stage']=S.get('stage',STAGES[0])
 if S['stage']=='Projects & repository':S['stage']=STAGES[0]
-if S['stage'] in ('8 · Export & load','8 · Export'):S['stage']='9 · Export'
 available=available_stages(S)
 if S.stage not in available:S.stage=available[-1]
 
@@ -102,7 +101,12 @@ with st.sidebar:
         if S.pending_edits:st.caption('Drafts autosave when you switch screens. Confirm changes on each screen to use them.')
         st.caption('Project: '+S.project['name'])
         save_column, icon_column=st.columns([5,1],gap='small',vertical_alignment='center')
-        if save_column.button('Save workflow now',width='stretch'):
+        save_help = 'Save the data, settings, drafts, trained models and results so far. '
+        if os.environ.get("ML_LAB_PROJECTS_DIR"):
+            save_help += 'Reopen this snapshot under Project details → Saved local projects.'
+        else:
+            save_help += 'Continue in this session as you switch screens. Download the ZIP before refreshing or leaving to resume later.'
+        if save_column.button('Save workflow now',width='stretch',help=save_help):
             save_project('Manual workflow snapshot')
         status_slot=icon_column.empty()
         archive_slot=st.empty()
@@ -624,7 +628,6 @@ def batch_prediction(model,meta):
                 result=predict_batch(model,meta,frame)
                 if result.empty:raise ValueError('Every row was excluded by the missing-value rules.')
                 S.batch_result={'predictions':result,'model':meta['model'],'n':len(frame)}
-                invalidate_from(S,'export')
                 complete(S,'predict')
                 save_project('Batch prediction completed')
             except Exception as e:st.error(str(e))
@@ -637,7 +640,7 @@ def batch_prediction(model,meta):
         download_csv('Download batch predictions',r['predictions'],'batch_predictions.csv')
 
 
-pages=[repository_page,dataset_page,split_page,explore_page,pipeline_page,train_page,inspect_page,final_page,prediction_page,export_page]
+pages=[repository_page,dataset_page,split_page,explore_page,pipeline_page,train_page,inspect_page,final_page,prediction_page]
 try:
     current=STAGES.index(stage)
     for key,label in WORKFLOW[:current]:
@@ -660,7 +663,7 @@ if S.project:
         if S.get('project_last_save'):st.caption('Last saved: '+sidebar_time(S.project_last_save))
         if S.get('project_save_error'):st.warning('Unsaved changes: '+S.project_save_error)
     with archive_slot.container():
-        archive_controls(sidebar=True)
+        archive_controls()
 
 with activity_placeholder.container():
     activity_panel()
